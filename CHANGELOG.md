@@ -25,6 +25,13 @@ One sentence that says what this release is about.
 
 The release adds every commit since the previous release on its own.
 
+## v4.4.2 — 2026-12-27 (versionCode 66)
+
+Recognise TVSLE advertised names as likely clusters, plus 7 more changes.
+
+- Fixed: **scan:** Recognise TVSLE advertised names as likely clusters
+- Internal: 7 changes (ci, docs, other, test); the release notes list them all.
+
 ## v4.4.1 — 2026-12-24 (versionCode 65)
 
 Carried zero economy/top-speed bytes are not readings.
