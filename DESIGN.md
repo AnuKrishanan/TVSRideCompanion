@@ -25,7 +25,9 @@ no colour or radius of their own.
   `surfaceBright`. They separate by tone, with no borders or shadows. Cards
   over the map are the exception: tiles can be any colour, so they get a shadow.
 - **Accent** (`primaryContainer`) marks the one thing to look at: Connect while
-  there is no link, the pair-mode steps, the next turn on the map.
+  there is no link, the pair-mode steps, the next turn.
+- **No `tertiaryContainer` fills.** Some phones make it a bright pastel in dark
+  mode, which outshines the accent.
 - **Always pair a container with its `on` colour.** Wallpaper colours vary, and
   only the matching pair is guaranteed to be readable.
 - **Connected green is fixed**, so the link state looks the same on every

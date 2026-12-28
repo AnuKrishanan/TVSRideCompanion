@@ -171,11 +171,11 @@ private fun ExternalDestinationEffect(
     }
 }
 
-/** Wider than a plain button, but no taller: the scale bar sits just above Start. */
+/** Start and Stop are the main actions on the map, so they are wider than a plain button. */
 private val PrimaryActionPadding = PaddingValues(horizontal = 28.dp)
 
-/** Lifts Stop above the scale bar and the remaining/ETA pill, which would cover it. */
-private val StopLift = 72.dp
+/** Lifts Start and Stop above the scale bar and the remaining/ETA pill, which would cover them. */
+private val PrimaryActionLift = 72.dp
 
 /**
  * A card floating over the map. Unlike cards on the canvas it has a shadow:
@@ -1061,12 +1061,18 @@ fun MapNavScreen(
         // Bottom-left: the primary action, one tap, out of the map's way.
         Box(
             Modifier.align(Alignment.BottomStart)
-                .padding(start = 10.dp, bottom = if (navigating) StopLift else 10.dp),
+                .padding(start = 10.dp, bottom = PrimaryActionLift),
         ) {
             if (!navigating) {
                 Button(
                     enabled = state.myLoc != null && state.destination != null,
                     onClick = { vm.startNavigation() },
+                    // Material's disabled fill is nearly transparent, which
+                    // vanishes over map tiles.
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                     contentPadding = PrimaryActionPadding,
                     elevation = ButtonDefaults.elevatedButtonElevation(),
                 ) { Text("Start", style = MaterialTheme.typography.titleMedium) }

@@ -160,7 +160,7 @@ private fun Headline(telemetry: Telemetry) {
         telemetry.timeTo60Sec?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
         "sec",
         "Best 0–60",
-        MaterialTheme.colorScheme.tertiaryContainer,
+        MaterialTheme.colorScheme.secondaryContainer,
     )
 }
 

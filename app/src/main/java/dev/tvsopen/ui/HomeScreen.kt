@@ -454,7 +454,7 @@ private fun HudNavigationSection() {
 private fun NavigationStrip(hud: HudState) {
     TonalCard(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.tertiaryContainer,
+        color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Column(Modifier.padding(20.dp)) {
             // Both fields are skipped when blank rather than defaulted. Google
