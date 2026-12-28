@@ -390,6 +390,28 @@ internal object NtorqFrames {
         ),
     )
 
+    /**
+     * Ntorq 150 (SX) with the hybrid TFT + LCD console: `0x10` bytes 9 and 13
+     * were zero in every logged frame (2026-12-21), while `0x16` byte 10 read
+     * 91, then 94 after the rider's 94 km/h run: confirmed top speed. Byte 8
+     * (79) did not change after faster runs, so it is NOT a 0-60 record; it
+     * is probably engine temperature and is left undecoded here.
+     */
+    val SX_16 = FrameLayout(
+        dataId = 0x16,
+        type = DataFrameType.SPEEDOMETER_DATA_5A_16_FRAME,
+        fields = listOf(
+            FieldSpec(Field.START_BYTE, 0),
+            FieldSpec(Field.DATA_ID, 1),
+            FieldSpec(Field.TOP_SPEED, 10),
+            FieldSpec(Field.END_BYTE, 19),
+        ),
+    )
+
+    private val allSx: List<FrameLayout> = all + SX_16
+
+    fun forDataIdSx(id: Int): FrameLayout? = allSx.firstOrNull { it.dataId == id }
+
     private val allTft: List<FrameLayout> =
         all.map {
             when {
@@ -472,11 +494,21 @@ class NtorqDriver(
     // It can still fall through to framing-only capture (the cluster's
     // 0x5B identity frame is real wire traffic), which exposes no
     // telemetry fields.
-    private val layoutFor: (Int) -> FrameLayout? =
-        if (model == VehicleModel.NTORQ_150_TFT) NtorqFrames::forDataIdTft else NtorqFrames::forDataId
+    private val layoutFor: (Int) -> FrameLayout? = when (model) {
+        VehicleModel.NTORQ_150_TFT -> NtorqFrames::forDataIdTft
+        VehicleModel.NTORQ -> NtorqFrames::forDataIdSx
+        else -> NtorqFrames::forDataId
+    }
 
-    override fun decode(raw: ByteArray): DecodedFrame? =
-        decodeByLayout(raw, framingOnly, layoutFor)
+    override fun decode(raw: ByteArray): DecodedFrame? {
+        val frame = decodeByLayout(raw, framingOnly, layoutFor) ?: return null
+        if (model != VehicleModel.NTORQ || frame.dataId != NtorqFrames.SM1.dataId) return frame
+        // A zero record in 0x10 must not overwrite the one read from 0x16.
+        val empty = frame.fields.filter { (offset, field) ->
+            (field == Field.TOP_SPEED || field == Field.TIME_60KMPH) && frame.values[offset] == 0L
+        }.keys
+        return frame.copy(fields = frame.fields - empty, values = frame.values - empty)
+    }
 
     /**
      * The keepalive, now carrying the clock.

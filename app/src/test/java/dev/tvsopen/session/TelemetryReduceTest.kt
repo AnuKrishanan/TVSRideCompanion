@@ -78,6 +78,7 @@ class TelemetryReduceTest {
                 topSpeedKmh = 92,              // 0x5C
                 throttlePercent = 50,          // 0x65 = 101, halved, truncated
                 timeTo60Sec = 7.3,             // 0x49 = 73 tenths
+                bestRun60Sec = 7.3,
                 tripFMeters = 1234,            // 0x003039 = 12345, /10, truncated
                 engineRpm = 4000,              // 0x0FA0
                 lastFrameAt = 1_000L,
@@ -108,6 +109,7 @@ class TelemetryReduceTest {
                 topSpeedKmh = 92,
                 throttlePercent = 50,
                 timeTo60Sec = 7.3,
+                bestRun60Sec = 7.3,
                 tripFMeters = 1234,
                 engineRpm = 4000,
                 lastFrameAt = 1_000L,
@@ -282,8 +284,8 @@ class TelemetryReduceTest {
 
     @Test
     fun `an unknown data id changes nothing but the freshness stamp`() {
-        // 0x16 arrives about as often as the speedometer on the real cluster.
-        val other = ntorqFrame("5A 16 2A 00 79 04 13 1E 01 5C 65 00 00 49 00 30 39 0F A0 FF")
+        // 0x17 has no layout on any model.
+        val other = ntorqFrame("5A 17 2A 00 79 04 13 1E 01 5C 65 00 00 49 00 30 39 0F A0 FF")
         assertEquals(
             populated.copy(lastFrameAt = 6_000L),
             populated.reduce(other, fuelLowNibble = true, nowMillis = 6_000L),
@@ -329,6 +331,7 @@ class TelemetryReduceTest {
                 topSpeedKmh = 93,              // 0x5D
                 throttlePercent = 0,           // a real zero is a value, not "absent"
                 timeTo60Sec = 7.3,
+                bestRun60Sec = 7.3,
                 tripFMeters = 1244,            // 0x00309D = 12445, /10, truncated
                 engineRpm = 4200,              // 0x1068
                 lastFrameAt = 1_500L,
@@ -356,6 +359,7 @@ class TelemetryReduceTest {
                 topSpeedKmh = 92,
                 throttlePercent = 50,
                 timeTo60Sec = 7.3,
+                bestRun60Sec = 7.3,
                 tripFMeters = 1234,
                 engineRpm = 4000,
                 serviceDue = true,

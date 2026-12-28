@@ -1,0 +1,848 @@
+diff --git a/app/src/main/java/dev/tvsopen/protocol/NtorqDriver.kt b/app/src/main/java/dev/tvsopen/protocol/NtorqDriver.kt
+index 05fd995..99d4d28 100644
+--- a/app/src/main/java/dev/tvsopen/protocol/NtorqDriver.kt
++++ b/app/src/main/java/dev/tvsopen/protocol/NtorqDriver.kt
+@@ -390,6 +390,28 @@ internal object NtorqFrames {
+         ),
+     )
+ 
++    /**
++     * Ntorq 150 (SX) with the hybrid TFT + LCD console: `0x10` bytes 9 and 13
++     * were zero in every logged frame (2026-12-21), while `0x16` byte 10 read
++     * 91, then 94 after the rider's 94 km/h run: confirmed top speed. Byte 8
++     * (79) did not change after faster runs, so it is NOT a 0-60 record; it
++     * is probably engine temperature and is left undecoded here.
++     */
++    val SX_16 = FrameLayout(
++        dataId = 0x16,
++        type = DataFrameType.SPEEDOMETER_DATA_5A_16_FRAME,
++        fields = listOf(
++            FieldSpec(Field.START_BYTE, 0),
++            FieldSpec(Field.DATA_ID, 1),
++            FieldSpec(Field.TOP_SPEED, 10),
++            FieldSpec(Field.END_BYTE, 19),
++        ),
++    )
++
++    private val allSx: List<FrameLayout> = all + SX_16
++
++    fun forDataIdSx(id: Int): FrameLayout? = allSx.firstOrNull { it.dataId == id }
++
+     private val allTft: List<FrameLayout> =
+         all.map {
+             when {
+@@ -472,11 +494,21 @@ class NtorqDriver(
+     // It can still fall through to framing-only capture (the cluster's
+     // 0x5B identity frame is real wire traffic), which exposes no
+     // telemetry fields.
+-    private val layoutFor: (Int) -> FrameLayout? =
+-        if (model == VehicleModel.NTORQ_150_TFT) NtorqFrames::forDataIdTft else NtorqFrames::forDataId
++    private val layoutFor: (Int) -> FrameLayout? = when (model) {
++        VehicleModel.NTORQ_150_TFT -> NtorqFrames::forDataIdTft
++        VehicleModel.NTORQ -> NtorqFrames::forDataIdSx
++        else -> NtorqFrames::forDataId
++    }
+ 
+-    override fun decode(raw: ByteArray): DecodedFrame? =
+-        decodeByLayout(raw, framingOnly, layoutFor)
++    override fun decode(raw: ByteArray): DecodedFrame? {
++        val frame = decodeByLayout(raw, framingOnly, layoutFor) ?: return null
++        if (model != VehicleModel.NTORQ || frame.dataId != NtorqFrames.SM1.dataId) return frame
++        // A zero record in 0x10 must not overwrite the one read from 0x16.
++        val empty = frame.fields.filter { (offset, field) ->
++            (field == Field.TOP_SPEED || field == Field.TIME_60KMPH) && frame.values[offset] == 0L
++        }.keys
++        return frame.copy(fields = frame.fields - empty, values = frame.values - empty)
++    }
+ 
+     /**
+      * The keepalive, now carrying the clock.
+diff --git a/app/src/main/java/dev/tvsopen/session/FullTankEconomy.kt b/app/src/main/java/dev/tvsopen/session/FullTankEconomy.kt
+new file mode 100644
+index 0000000..25cd9a8
+--- /dev/null
++++ b/app/src/main/java/dev/tvsopen/session/FullTankEconomy.kt
+@@ -0,0 +1,26 @@
++// Full-tank fuel economy, worked out on the phone.
++//
++// The Ntorq 150 hybrid console sent zero for average and instant economy
++// through a logged ride (2026-12-21), so this uses the odometer and the litres
++// the rider pumps.
++
++package dev.tvsopen.session
++
++/** The last full fill, and the economy measured up to it. */
++data class FillState(
++    val odometerKm: Double? = null,
++    val kmpl: Double? = null,
++)
++
++/**
++ * The state after filling the tank to full at [odometerKm] with [litres].
++ *
++ * The first fill only sets the starting point, so its litres are ignored.
++ * Returns null for an entry that cannot be right.
++ */
++fun FillState.afterFill(odometerKm: Double, litres: Double?): FillState? {
++    if (!odometerKm.isFinite() || odometerKm < 0) return null
++    val last = this.odometerKm ?: return FillState(odometerKm)
++    if (litres == null || !litres.isFinite() || litres <= 0 || odometerKm <= last) return null
++    return FillState(odometerKm, (odometerKm - last) / litres)
++}
+diff --git a/app/src/main/java/dev/tvsopen/session/RideLog.kt b/app/src/main/java/dev/tvsopen/session/RideLog.kt
+index dfc36de..64d48b0 100644
+--- a/app/src/main/java/dev/tvsopen/session/RideLog.kt
++++ b/app/src/main/java/dev/tvsopen/session/RideLog.kt
+@@ -24,6 +24,7 @@ data class Ride(
+     val startedAt: Long,
+     val endedAt: Long?,
+     val distanceKm: Double,
++    val stats: RideStats = RideStats(),
+ ) {
+     val inProgress: Boolean get() = endedAt == null
+ 
+@@ -57,6 +58,10 @@ class RideLog(context: Context) {
+     private var retainedBaseKm = 0.0
+     private var retainedRideStart: Long? = null
+ 
++    /** Stats of the open ride, updated every frame, published at most every few seconds. */
++    private var live = RideStats()
++    private var lastPublishAt = 0L
++
+     /** Most recent first. */
+     val rides: StateFlow<List<Ride>> = _rides.asStateFlow()
+ 
+@@ -75,6 +80,15 @@ class RideLog(context: Context) {
+                 startedAt = o.optLong("s"),
+                 endedAt = if (o.isNull("e")) null else o.optLong("e"),
+                 distanceKm = o.optDouble("d", 0.0),
++                stats = RideStats(
++                    topSpeedKmh = o.optInt("ts", 0),
++                    runsSec = o.optJSONArray("r")?.let { a ->
++                        (0 until a.length()).map { a.optDouble(it) }
++                    } ?: emptyList(),
++                    closedMs = o.optLong("tc", 0),
++                    moderateMs = o.optLong("tm", 0),
++                    hardMs = o.optLong("th", 0),
++                ),
+             )
+         }
+     }.getOrDefault(emptyList())
+@@ -86,7 +100,12 @@ class RideLog(context: Context) {
+                 JSONObject()
+                     .put("s", r.startedAt)
+                     .put("e", r.endedAt ?: JSONObject.NULL)
+-                    .put("d", r.distanceKm),
++                    .put("d", r.distanceKm)
++                    .put("ts", r.stats.topSpeedKmh)
++                    .put("r", JSONArray(r.stats.runsSec))
++                    .put("tc", r.stats.closedMs)
++                    .put("tm", r.stats.moderateMs)
++                    .put("th", r.stats.hardMs),
+             )
+         }
+         sp.edit().putString(KEY, arr.toString()).apply()
+@@ -109,6 +128,8 @@ class RideLog(context: Context) {
+                     retainedBaseKm = open.distanceKm
+                     retainedRideStart = open.startedAt
+                 }
++                // Keep the ride's stats; the run baseline restarts on this link.
++                live = open.stats.copy(lastRunRaw = null, lastAtMs = 0)
+                 return
+             }
+             current = listOf(open.copy(endedAt = now)) + current.drop(1)
+@@ -116,6 +137,7 @@ class RideLog(context: Context) {
+         }
+         retainedBaseKm = 0.0
+         retainedRideStart = null
++        live = RideStats()
+         persist(listOf(Ride(now, null, 0.0)) + _rides.value)
+     }
+ 
+@@ -136,13 +158,37 @@ class RideLog(context: Context) {
+         // The UI shows tenths of a kilometre. Publishing a new list on every
+         // telemetry frame made the whole More screen recompose once a second.
+         if ((effectiveKm * 10).toLong() == (open.distanceKm * 10).toLong()) return
+-        _rides.value = listOf(open.copy(distanceKm = effectiveKm)) + current.drop(1)
++        _rides.value = listOf(open.copy(distanceKm = effectiveKm, stats = live)) + current.drop(1)
++    }
++
++    /**
++     * Records one `0x10` sample against the open ride: top speed, 0-60 runs
++     * and throttle time. Publishes at once when top speed or a run changes,
++     * otherwise at most every five seconds.
++     */
++    fun sample(
++        speedKmh: Int?,
++        throttleRaw: Int?,
++        runRaw: Int?,
++        now: Long = System.currentTimeMillis(),
++    ) {
++        val current = _rides.value
++        val open = current.firstOrNull() ?: return
++        if (!open.inProgress) return
++        val next = live.onSample(speedKmh, throttleRaw, runRaw, now)
++        val notable = next.topSpeedKmh != live.topSpeedKmh || next.runsSec.size != live.runsSec.size
++        live = next
++        if (notable || now - lastPublishAt >= PUBLISH_EVERY_MS) {
++            lastPublishAt = now
++            _rides.value = listOf(open.copy(stats = live)) + current.drop(1)
++        }
+     }
+ 
+     /** Closes the open ride and folds it into the running totals. */
+     fun finish(now: Long = System.currentTimeMillis()) {
+         val current = _rides.value
+-        val open = current.firstOrNull() ?: return
++        val open = current.firstOrNull()?.let { it.copy(stats = if (it.inProgress) live else it.stats) }
++            ?: return
+         if (!open.inProgress) return
+         // A BLE flap that produced only a few metres is not a ride; recording
+         // it as "0.0 km" polluted the history and the totals.
+@@ -167,6 +213,7 @@ class RideLog(context: Context) {
+         private const val KEY_DIST = "ride_total_distance"
+         private const val MAX_RIDES = 100
+         private const val MIN_RIDE_DISTANCE_KM = 0.1
++        private const val PUBLISH_EVERY_MS = 5_000L
+ 
+         /** An open ride older than this belongs to a process that died. */
+         private const val STALE_OPEN_RIDE_MS = 6 * 60 * 60 * 1000L
+diff --git a/app/src/main/java/dev/tvsopen/session/RideStats.kt b/app/src/main/java/dev/tvsopen/session/RideStats.kt
+new file mode 100644
+index 0000000..57a3bfa
+--- /dev/null
++++ b/app/src/main/java/dev/tvsopen/session/RideStats.kt
+@@ -0,0 +1,66 @@
++// Per-ride detail worked out on the phone from live frames.
++//
++// Throttle is the 0x10 byte-10 reading (raw, /2 for percent). On the Ntorq 150
++// SX it idles at 20-21 and reaches about 150 at full throttle (2026-12-23 log).
++// It is a throttle indicator, not a Street/Race or Eco/Power mode flag.
++
++package dev.tvsopen.session
++
++data class RideStats(
++    val topSpeedKmh: Int = 0,
++    /** 0-60 run times in seconds, in the order they were recorded. */
++    val runsSec: List<Double> = emptyList(),
++    val closedMs: Long = 0,
++    val moderateMs: Long = 0,
++    val hardMs: Long = 0,
++    // Not saved: used to spot a *new* run and to time samples.
++    val lastRunRaw: Int? = null,
++    val lastAtMs: Long = 0,
++) {
++    val throttleMs: Long get() = closedMs + moderateMs + hardMs
++
++    /** Share of moving time, 0..100, or null before any has been recorded. */
++    fun percent(ms: Long): Int? = if (throttleMs > 0) (ms * 100 / throttleMs).toInt() else null
++
++    companion object {
++        const val CLOSED_MAX_RAW = 22
++        const val HARD_MIN_RAW = 80
++        const val MAX_GAP_MS = 3_000L
++        const val MAX_SPEED_KMH = 250
++        const val MIN_RUN_RAW = 20
++        const val MAX_RUN_RAW = 149
++    }
++}
++
++/**
++ * Fold one `0x10` sample into [this].
++ *
++ * [runRaw] is the cluster's latest 0-60 value in tenths of a second (0 when
++ * none). The cluster keeps showing the last run, so a run counts only when the
++ * value *changes* after the first sample of a connection; 15.0 s (a timed-out
++ * attempt) and zero are ignored.
++ */
++fun RideStats.onSample(speedKmh: Int?, throttleRaw: Int?, runRaw: Int?, nowMs: Long): RideStats {
++    var next = copy(lastAtMs = nowMs)
++    if (speedKmh != null && speedKmh in (topSpeedKmh + 1)..RideStats.MAX_SPEED_KMH) {
++        next = next.copy(topSpeedKmh = speedKmh)
++    }
++    if (runRaw != null) {
++        val prev = lastRunRaw
++        next = next.copy(lastRunRaw = runRaw)
++        if (prev != null && runRaw != prev &&
++            runRaw in RideStats.MIN_RUN_RAW..RideStats.MAX_RUN_RAW
++        ) {
++            next = next.copy(runsSec = runsSec + runRaw / 10.0)
++        }
++    }
++    if (lastAtMs > 0 && throttleRaw != null && (speedKmh ?: 0) > 0) {
++        val dt = (nowMs - lastAtMs).coerceIn(0L, RideStats.MAX_GAP_MS)
++        next = when {
++            throttleRaw <= RideStats.CLOSED_MAX_RAW -> next.copy(closedMs = closedMs + dt)
++            throttleRaw >= RideStats.HARD_MIN_RAW -> next.copy(hardMs = hardMs + dt)
++            else -> next.copy(moderateMs = moderateMs + dt)
++        }
++    }
++    return next
++}
+diff --git a/app/src/main/java/dev/tvsopen/session/Session.kt b/app/src/main/java/dev/tvsopen/session/Session.kt
+index 5ff3164..0a836e7 100644
+--- a/app/src/main/java/dev/tvsopen/session/Session.kt
++++ b/app/src/main/java/dev/tvsopen/session/Session.kt
+@@ -38,6 +38,8 @@ data class Telemetry(
+     val topSpeedKmh: Int? = null,         // SM1 idx 9
+     val throttlePercent: Int? = null,     // SM1 idx 10, /2
+     val timeTo60Sec: Double? = null,      // SM1 idx 13, /10
++    /** Fastest valid 0-60 run seen, kept by the phone (see reduce). */
++    val bestRun60Sec: Double? = null,
+     val tripFMeters: Int? = null,         // SM1 idx 14..16, /10
+     val engineRpm: Int? = null,           // SM1 idx 17..18
+     val serviceDue: Boolean? = null,      // SM2 idx 4
+@@ -80,6 +82,10 @@ data class Telemetry(
+     companion object {
+         const val STALE_AFTER_MS = 10_000L
+ 
++        /** Run times outside this range are noise or a timed-out attempt (15.0). */
++        const val MIN_RUN_60_SEC = 2.0
++        const val MAX_RUN_60_SEC = 14.9
++
+         /** Bars in the Ntorq 125 cluster's fuel gauge. TVS manual, section 1c. */
+         const val FUEL_BAR_MAX = 6
+     }
+@@ -146,6 +152,13 @@ internal fun Telemetry.reduce(
+                 ?: cur.throttlePercent,
+             timeTo60Sec = scaled(Field.TIME_60KMPH, 10.0)
+                 ?: cur.timeTo60Sec,
++            // On the 150 hybrid console byte 13 is the latest 0-60 run
++            // (10.3, 7.5 s seen at ~60 km/h, 15.0 s at low speed = a timed-out
++            // attempt), not a record. Keep the fastest valid one.
++            bestRun60Sec = scaled(Field.TIME_60KMPH, 10.0)
++                ?.takeIf { it >= Telemetry.MIN_RUN_60_SEC && it < Telemetry.MAX_RUN_60_SEC }
++                ?.let { run -> cur.bestRun60Sec?.let { minOf(it, run) } ?: run }
++                ?: cur.bestRun60Sec,
+             tripFMeters = scaled(Field.TRIP_F_METER, 10.0)?.toInt() ?: cur.tripFMeters,
+             engineRpm = frame.field(Field.ENGINE_RPM)?.toInt() ?: cur.engineRpm,
+             lastFrameAt = now,
+@@ -173,11 +186,13 @@ internal fun Telemetry.reduce(
+             lastFrameAt = now,
+         )
+ 
+-        // 0x16 carries these only on the Ntorq 150 TFT, whose cluster sends
+-        // no 0x18; every other model has no 0x16 layout, so both stay null.
++        // 0x16 is decoded on two models: the Ntorq 150 TFT reads temperature
++        // and battery from it, the 150 SX reads top speed and best 0-60.
++        // Absent fields keep their previous value.
+         0x18, NtorqFrames.TFT_16.dataId -> cur.copy(
+             engineTempC = frame.field(Field.ENGINE_TEMPRATURE)?.toInt() ?: cur.engineTempC,
+             batteryVoltage = frame.field(Field.BATTERY_VOLTAGE)?.toInt() ?: cur.batteryVoltage,
++            topSpeedKmh = frame.field(Field.TOP_SPEED)?.toInt() ?: cur.topSpeedKmh,
+             lastFrameAt = now,
+         )
+ 
+@@ -380,9 +395,23 @@ object Session {
+             _rides.value = log.rides.value
+             _totalRides.value = log.totalRides
+             _totalRideDistanceKm.value = log.totalDistanceKm
++            val prefs = context.applicationContext.getSharedPreferences("tvsride", Context.MODE_PRIVATE)
++            best60Prefs = prefs
++            prefs.getString(KEY_BEST_60, null)?.toDoubleOrNull()?.let { saved ->
++                _telemetry.update { it.copy(bestRun60Sec = it.bestRun60Sec ?: saved) }
++            }
+         }
+     }
+ 
++    private var best60Prefs: android.content.SharedPreferences? = null
++    private const val KEY_BEST_60 = "best_run_60"
++
++    /** Forget the phone's best 0-60 (the scooter's own record is untouched). */
++    fun resetBest60() {
++        best60Prefs?.edit()?.remove(KEY_BEST_60)?.apply()
++        _telemetry.update { it.copy(bestRun60Sec = null) }
++    }
++
+     /** Keep the open ride's distance in step with the odometer. */
+     private fun trackRideDistance() {
+         val log = rideLog ?: return
+@@ -475,6 +504,20 @@ object Session {
+         // the last frame of a short ride was never recorded.
+         val updated = _telemetry.updateAndGet { it.reduce(frame, fuelLowNibble, now) }
+         if (frame.dataId == 0x10) {
++            updated.bestRun60Sec?.let { best60Prefs?.edit()?.putString(KEY_BEST_60, it.toString())?.apply() }
++        }
++        if (frame.dataId == 0x10) {
++            rideLog?.let { log ->
++                val before = log.rides.value
++                log.sample(
++                    updated.speedKmh,
++                    frame.field(Field.THROTTLE_POSITION)?.toInt(),
++                    // A zero run time is dropped from the frame, so default to 0.
++                    frame.field(Field.TIME_60KMPH)?.toInt() ?: 0,
++                    now,
++                )
++                if (log.rides.value !== before) _rides.value = log.rides.value
++            }
+             trackRideDistance()
+             lowFuel.next(updated.fuelBars, Telemetry.FUEL_BAR_MAX)?.let {
+                 _lowFuelAlert.value = it
+diff --git a/app/src/main/java/dev/tvsopen/ui/FullTankCard.kt b/app/src/main/java/dev/tvsopen/ui/FullTankCard.kt
+new file mode 100644
+index 0000000..0e5f488
+--- /dev/null
++++ b/app/src/main/java/dev/tvsopen/ui/FullTankCard.kt
+@@ -0,0 +1,124 @@
++package dev.tvsopen.ui
++
++import android.content.Context
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material3.Button
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.input.KeyboardType
++import androidx.compose.ui.unit.dp
++import dev.tvsopen.session.FillState
++import dev.tvsopen.session.afterFill
++import java.util.Locale
++
++private const val PREFS = "full_tank"
++private const val KEY_ODOMETER = "odometer"
++private const val KEY_KMPL = "kmpl"
++
++private fun load(context: Context): FillState {
++    val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
++    return FillState(
++        sp.getString(KEY_ODOMETER, null)?.toDoubleOrNull(),
++        sp.getString(KEY_KMPL, null)?.toDoubleOrNull(),
++    )
++}
++
++private fun save(context: Context, state: FillState) {
++    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
++        .putString(KEY_ODOMETER, state.odometerKm?.toString())
++        .putString(KEY_KMPL, state.kmpl?.toString())
++        .apply()
++}
++
++/** Accepts a comma as the decimal mark too. */
++private fun parse(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()
++
++@Composable
++internal fun FullTankCard(currentOdometerKm: Double?) {
++    val context = LocalContext.current
++    var state by remember { mutableStateOf(load(context)) }
++    // Null until the rider types, so the field follows the live odometer.
++    var typedOdometer by rememberSaveable { mutableStateOf<String?>(null) }
++    var litres by rememberSaveable { mutableStateOf("") }
++    var rejected by rememberSaveable { mutableStateOf(false) }
++    val odometer = typedOdometer
++        ?: currentOdometerKm?.let { String.format(Locale.US, "%.1f", it) }.orEmpty()
++    val numberKeys = KeyboardOptions(keyboardType = KeyboardType.Decimal)
++
++    Column(Modifier.fillMaxWidth()) {
++        Text(
++            state.kmpl?.let { String.format(Locale.US, "%.1f kmpl", it) } ?: "—",
++            style = MaterialTheme.typography.headlineLarge,
++        )
++        Text(
++            state.odometerKm
++                ?.let { String.format(Locale.US, "Last full tank at %.1f km", it) }
++                ?: "Fill the tank to full, then save the odometer to start",
++            style = MaterialTheme.typography.bodyMedium,
++            color = MaterialTheme.colorScheme.onSurfaceVariant,
++        )
++        Spacer(Modifier.height(8.dp))
++        OutlinedTextField(
++            value = odometer,
++            onValueChange = { typedOdometer = it; rejected = false },
++            label = { Text("Odometer (km)") },
++            singleLine = true,
++            keyboardOptions = numberKeys,
++            modifier = Modifier.fillMaxWidth(),
++        )
++        if (state.odometerKm != null) {
++            OutlinedTextField(
++                value = litres,
++                onValueChange = { litres = it; rejected = false },
++                label = { Text("Litres to fill it full") },
++                singleLine = true,
++                keyboardOptions = numberKeys,
++                modifier = Modifier.fillMaxWidth(),
++            )
++        }
++        if (rejected) {
++            Text(
++                "Check the numbers: the odometer must be higher than last time",
++                color = MaterialTheme.colorScheme.error,
++            )
++        }
++        Spacer(Modifier.height(8.dp))
++        Button(
++            onClick = {
++                val next = parse(odometer)?.let { state.afterFill(it, parse(litres)) }
++                if (next == null) {
++                    rejected = true
++                } else {
++                    state = next
++                    save(context, next)
++                    typedOdometer = null
++                    litres = ""
++                }
++            },
++            modifier = Modifier.fillMaxWidth(),
++        ) { Text("Save full-tank fill") }
++        if (state.odometerKm != null) {
++            TextButton(
++                onClick = {
++                    state = FillState()
++                    save(context, state)
++                    rejected = false
++                },
++            ) { Text("Start over") }
++        }
++    }
++}
+diff --git a/app/src/main/java/dev/tvsopen/ui/OverviewScreen.kt b/app/src/main/java/dev/tvsopen/ui/OverviewScreen.kt
+index 668fd4f..ea89a9f 100644
+--- a/app/src/main/java/dev/tvsopen/ui/OverviewScreen.kt
++++ b/app/src/main/java/dev/tvsopen/ui/OverviewScreen.kt
+@@ -123,17 +123,26 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
+         BigStat(
+             Modifier.fillMaxWidth(),
+             Icons.Filled.Timer,
+-            telemetry.timeTo60Sec?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
++            (telemetry.bestRun60Sec ?: telemetry.timeTo60Sec)
++                ?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+             "sec",
+             "Best 0–60",
+             LocalTilePalette.current.neutral,
+         )
+ 
++        androidx.compose.material3.TextButton(onClick = { Session.resetBest60() }) {
++            Text("Reset app's best 0–60")
++        }
++
+         Spacer(Modifier.height(20.dp))
+         SectionLabel("Fuel", LabelGap)
+         FuelGauge(telemetry.fuelBars)
+         AlertNotices()
+ 
++        Spacer(Modifier.height(20.dp))
++        SectionLabel("Mileage (full tank)", LabelGap)
++        FullTankCard(telemetry.odometerKm)
++
+         Spacer(Modifier.height(20.dp))
+         SectionLabel("Distance Travelled", LabelGap)
+ 
+@@ -175,7 +184,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
+             DistanceStat(
+                 Modifier.weight(1f),
+                 Icons.Filled.LocalGasStation,
+-                telemetry.distanceToEmptyKm?.toString() ?: "—",
++                telemetry.distanceToEmptyKm?.takeIf { it > 0 }?.toString() ?: "—",
+                 "Range (km)",
+             )
+             DistanceStat(
+@@ -204,7 +213,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
+             DistanceStat(
+                 Modifier.weight(1f),
+                 Icons.Filled.Speed,
+-                telemetry.avgEconomyKmpl?.let { "$it kmpl" } ?: "—",
++                telemetry.avgEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
+                 "Avg economy",
+             )
+         }
+@@ -213,7 +222,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
+             DistanceStat(
+                 Modifier.weight(1f),
+                 Icons.Filled.Speed,
+-                telemetry.instantEconomyKmpl?.let { "$it kmpl" } ?: "—",
++                telemetry.instantEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
+                 "Instant economy",
+             )
+             DistanceStat(
+diff --git a/app/src/main/java/dev/tvsopen/ui/more/RidesSection.kt b/app/src/main/java/dev/tvsopen/ui/more/RidesSection.kt
+index 1a89fc6..b4300ed 100644
+--- a/app/src/main/java/dev/tvsopen/ui/more/RidesSection.kt
++++ b/app/src/main/java/dev/tvsopen/ui/more/RidesSection.kt
+@@ -1,5 +1,6 @@
+ package dev.tvsopen.ui.more
+ 
++import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+@@ -12,7 +13,10 @@ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+@@ -50,6 +54,8 @@ internal fun RidesCard(
+     // SimpleDateFormat is not cheap and is not thread-safe to share; one
+     // remembered instance per card, not one per row on every recomposition.
+     val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
++    // Tap a ride to open its breakdown; one open at a time.
++    var openRide by rememberSaveable { mutableStateOf<Long?>(null) }
+     Card(modifier.fillMaxWidth()) {
+         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+             Text(
+@@ -84,7 +90,9 @@ internal fun RidesCard(
+                         stringResource(R.string.more_ride_minutes, ride.durationMinutes())
+                     }
+                     Row(
+-                        Modifier.fillMaxWidth(),
++                        Modifier.fillMaxWidth().clickable {
++                            openRide = if (openRide == ride.startedAt) null else ride.startedAt
++                        },
+                         horizontalArrangement = Arrangement.SpaceBetween,
+                         verticalAlignment = Alignment.CenterVertically,
+                     ) {
+@@ -99,11 +107,56 @@ internal fun RidesCard(
+                                 style = MaterialTheme.typography.bodySmall,
+                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                             )
++                            if (openRide != ride.startedAt && rideBreakdown(ride).isNotEmpty()) {
++                                Text(
++                                    "Tap for breakdown",
++                                    style = MaterialTheme.typography.labelSmall,
++                                    color = MaterialTheme.colorScheme.primary,
++                                )
++                            }
+                         }
+                         Text(dist, style = MaterialTheme.typography.bodyMedium)
+                     }
++                    if (openRide == ride.startedAt) {
++                        rideBreakdown(ride).forEach { (label, value) ->
++                            Row(
++                                Modifier.fillMaxWidth().padding(start = 12.dp),
++                                horizontalArrangement = Arrangement.SpaceBetween,
++                            ) {
++                                Text(
++                                    label,
++                                    style = MaterialTheme.typography.bodySmall,
++                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                                )
++                                Text(value, style = MaterialTheme.typography.bodySmall)
++                            }
++                        }
++                    }
+                 }
+             }
+         }
+     }
+ }
++
++/** One label and value per line for the open ride; empty when nothing was recorded. */
++private fun rideBreakdown(ride: Ride): List<Pair<String, String>> {
++    val s = ride.stats
++    val rows = mutableListOf<Pair<String, String>>()
++    val minutes = ride.durationMinutes()
++    if (!ride.inProgress && minutes > 0 && ride.distanceKm > 0) {
++        rows += "Average speed" to String.format(Locale.US, "%.0f km/h", ride.distanceKm * 60.0 / minutes)
++    }
++    if (s.topSpeedKmh > 0) rows += "Top speed" to "${s.topSpeedKmh} km/h"
++    if (s.runsSec.isNotEmpty()) {
++        val best = s.runsSec.min()
++        rows += "0-60 runs" to "${s.runsSec.size}"
++        s.runsSec.forEachIndexed { i, t ->
++            val mark = if (t == best && s.runsSec.size > 1) "  (best)" else ""
++            rows += "  Run ${i + 1}" to String.format(Locale.US, "%.1f s%s", t, mark)
++        }
++    }
++    s.percent(s.closedMs)?.let { rows += "Throttle closed" to "$it%" }
++    s.percent(s.moderateMs)?.let { rows += "Throttle mid" to "$it%" }
++    s.percent(s.hardMs)?.let { rows += "Throttle hard" to "$it%" }
++    return rows
++}
+diff --git a/app/src/test/java/dev/tvsopen/protocol/NtorqSxRecordsTest.kt b/app/src/test/java/dev/tvsopen/protocol/NtorqSxRecordsTest.kt
+new file mode 100644
+index 0000000..a7c42b8
+--- /dev/null
++++ b/app/src/test/java/dev/tvsopen/protocol/NtorqSxRecordsTest.kt
+@@ -0,0 +1,39 @@
++package dev.tvsopen.protocol
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import dev.tvsopen.session.reduce
++import org.junit.Test
++
++/** Frames from a Ntorq 150 hybrid console, logged 2026-12-21. */
++class NtorqSxRecordsTest {
++    private fun hex(s: String) = s.split(" ").map { it.toInt(16).toByte() }.toByteArray()
++    private val driver = NtorqDriver(VehicleModel.NTORQ)
++
++    @Test
++    fun `0x16 gives top speed and no 0-60`() {
++        val d = driver.decode(hex("5A 16 00 00 00 00 00 00 4F 00 5B 00 00 09 58 01 00 00 00 FF"))
++        assertEquals(91L, d?.field(Field.TOP_SPEED))
++        assertNull(d?.field(Field.TIME_60KMPH))
++    }
++
++    @Test
++    fun `0x10 does not overwrite them with zero`() {
++        val d = driver.decode(hex("5A 10 00 00 08 60 55 00 00 00 14 52 00 00 00 00 EC 00 00 FF"))
++        assertNull(d?.field(Field.TOP_SPEED))
++        assertNull(d?.field(Field.TIME_60KMPH))
++        assertEquals(2144L, d?.field(Field.ODOMETER))
++    }
++
++    @Test
++    fun `best 0-60 keeps the fastest valid run and ignores the 15 s timeout`() {
++        fun run(tenths: Int) = driver.decode(
++            hex("5A 10 3C 00 08 60 55 00 00 00 14 50 00 %02X 00 00 EC 08 00 FF".format(tenths)),
++        )!!
++        var t = dev.tvsopen.session.Telemetry()
++        for (v in listOf(103, 75, 150, 90, 0)) {
++            t = t.reduce(run(v), true, 1L)
++        }
++        assertEquals(7.5, t.bestRun60Sec!!, 0.001)
++    }
++}
+diff --git a/app/src/test/java/dev/tvsopen/session/FullTankEconomyTest.kt b/app/src/test/java/dev/tvsopen/session/FullTankEconomyTest.kt
+new file mode 100644
+index 0000000..ce537bb
+--- /dev/null
++++ b/app/src/test/java/dev/tvsopen/session/FullTankEconomyTest.kt
+@@ -0,0 +1,28 @@
++package dev.tvsopen.session
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class FullTankEconomyTest {
++    @Test
++    fun `the first fill only sets the starting point`() {
++        assertEquals(FillState(224.7), FillState().afterFill(224.7, 4.0))
++    }
++
++    @Test
++    fun `the next fill divides distance by litres`() {
++        val next = FillState(200.0).afterFill(350.0, 3.0)!!
++        assertEquals(50.0, next.kmpl!!, 0.001)
++        assertEquals(350.0, next.odometerKm!!, 0.001)
++    }
++
++    @Test
++    fun `impossible entries are refused`() {
++        val start = FillState(200.0)
++        assertNull(start.afterFill(200.0, 3.0))
++        assertNull(start.afterFill(150.0, 3.0))
++        assertNull(start.afterFill(350.0, 0.0))
++        assertNull(start.afterFill(350.0, null))
++    }
++}
+diff --git a/app/src/test/java/dev/tvsopen/session/RideStatsTest.kt b/app/src/test/java/dev/tvsopen/session/RideStatsTest.kt
+new file mode 100644
+index 0000000..5c46d12
+--- /dev/null
++++ b/app/src/test/java/dev/tvsopen/session/RideStatsTest.kt
+@@ -0,0 +1,48 @@
++package dev.tvsopen.session
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class RideStatsTest {
++    @Test
++    fun `top speed only rises`() {
++        var s = RideStats()
++        for ((i, v) in listOf(40, 94, 60).withIndex()) s = s.onSample(v, 30, 0, 1000L * (i + 1))
++        assertEquals(94, s.topSpeedKmh)
++    }
++
++    @Test
++    fun `a run counts when the value changes, not for the value already showing`() {
++        var s = RideStats()
++        // Connection starts with 7.5 s left over from an earlier ride.
++        s = s.onSample(0, 20, 75, 1000)
++        s = s.onSample(30, 60, 75, 2000)
++        s = s.onSample(60, 120, 103, 3000)   // new run: 10.3 s
++        s = s.onSample(10, 30, 150, 4000)    // 15.0 s timeout: ignored
++        s = s.onSample(60, 120, 67, 5000)    // new run: 6.7 s
++        assertEquals(listOf(10.3, 6.7), s.runsSec)
++    }
++
++    @Test
++    fun `throttle time is bucketed and gaps are capped`() {
++        var s = RideStats()
++        s = s.onSample(20, 21, 0, 1000)      // first sample only sets the clock
++        s = s.onSample(20, 21, 0, 2000)      // closed 1000
++        s = s.onSample(30, 50, 0, 3000)      // moderate 1000
++        s = s.onSample(50, 120, 0, 4000)     // hard 1000
++        s = s.onSample(50, 120, 0, 60_000)   // 56 s gap counts as 3000, hard
++        assertEquals(1000L, s.closedMs)
++        assertEquals(1000L, s.moderateMs)
++        assertEquals(4000L, s.hardMs)
++        assertEquals(16, s.percent(s.closedMs))
++        assertNull(RideStats().percent(0))
++    }
++
++    @Test
++    fun `standing still adds no throttle time`() {
++        var s = RideStats().onSample(0, 21, 0, 1000)
++        s = s.onSample(0, 21, 0, 2000)
++        assertEquals(0L, s.throttleMs)
++    }
++}
+diff --git a/app/src/test/java/dev/tvsopen/session/TelemetryReduceTest.kt b/app/src/test/java/dev/tvsopen/session/TelemetryReduceTest.kt
+index 2b43822..557c46a 100644
+--- a/app/src/test/java/dev/tvsopen/session/TelemetryReduceTest.kt
++++ b/app/src/test/java/dev/tvsopen/session/TelemetryReduceTest.kt
+@@ -78,6 +78,7 @@ class TelemetryReduceTest {
+                 topSpeedKmh = 92,              // 0x5C
+                 throttlePercent = 50,          // 0x65 = 101, halved, truncated
+                 timeTo60Sec = 7.3,             // 0x49 = 73 tenths
++                bestRun60Sec = 7.3,
+                 tripFMeters = 1234,            // 0x003039 = 12345, /10, truncated
+                 engineRpm = 4000,              // 0x0FA0
+                 lastFrameAt = 1_000L,
+@@ -108,6 +109,7 @@ class TelemetryReduceTest {
+                 topSpeedKmh = 92,
+                 throttlePercent = 50,
+                 timeTo60Sec = 7.3,
++                bestRun60Sec = 7.3,
+                 tripFMeters = 1234,
+                 engineRpm = 4000,
+                 lastFrameAt = 1_000L,
+@@ -246,8 +248,8 @@ class TelemetryReduceTest {
+ 
+     @Test
+     fun `an unknown data id changes nothing but the freshness stamp`() {
+-        // 0x16 arrives about as often as the speedometer on the real cluster.
+-        val other = ntorqFrame("5A 16 2A 00 79 04 13 1E 01 5C 65 00 00 49 00 30 39 0F A0 FF")
++        // 0x17 has no layout on any model.
++        val other = ntorqFrame("5A 17 2A 00 79 04 13 1E 01 5C 65 00 00 49 00 30 39 0F A0 FF")
+         assertEquals(
+             populated.copy(lastFrameAt = 6_000L),
+             populated.reduce(other, fuelLowNibble = true, nowMillis = 6_000L),
+@@ -293,6 +295,7 @@ class TelemetryReduceTest {
+                 topSpeedKmh = 93,              // 0x5D
+                 throttlePercent = 0,           // a real zero is a value, not "absent"
+                 timeTo60Sec = 7.3,
++                bestRun60Sec = 7.3,
+                 tripFMeters = 1244,            // 0x00309D = 12445, /10, truncated
+                 engineRpm = 4200,              // 0x1068
+                 lastFrameAt = 1_500L,
+@@ -320,6 +323,7 @@ class TelemetryReduceTest {
+                 topSpeedKmh = 92,
+                 throttlePercent = 50,
+                 timeTo60Sec = 7.3,
++                bestRun60Sec = 7.3,
+                 tripFMeters = 1234,
+                 engineRpm = 4000,
+                 serviceDue = true,
