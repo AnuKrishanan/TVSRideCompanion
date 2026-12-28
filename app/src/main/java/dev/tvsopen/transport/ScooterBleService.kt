@@ -128,6 +128,7 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
     @Volatile
     private var discoveryStarted = false
     private var discoveryAttempts = 0
+    private var discoveryRefreshAttempts = 0
 
     /**
      * Fallback discovery timer, named so it can be cancelled by identity.
@@ -192,6 +193,7 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         }
         _state.value = ConnectionState.CONNECTING
         discoveryAttempts = 0
+        discoveryRefreshAttempts = 0
 
         try {
             gatt = device.connectGatt(context, config.autoConnect, gattCallback, BluetoothDevice.TRANSPORT_LE)
@@ -263,6 +265,7 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         gatt = null
         discoveryStarted = false
         discoveryAttempts = 0
+        discoveryRefreshAttempts = 0
         runCatching { g.close() }
             .onFailure { Log.w(TAG, "gatt close: ${it.message}") }
     }
@@ -504,20 +507,34 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
                 retryDiscovery(g)
                 return
             }
-            val svc = try {
+            val resolution = try {
                 resolveVerifiedService(g)
             } catch (e: SecurityException) {
                 Log.e(TAG, "service resolution refused: ${e.message}")
                 failLink(g)
                 return
             }
-            if (svc == null) {
-                // Hard failure: discovery completed and the verified service
-                // is not there. Fail the link instead of sitting CONNECTED
-                // with no write characteristic forever.
-                Log.w(TAG, "no verified SmartXonnect service on ${g.device.address}")
-                failLink(g)
-                return
+            val svc = when (resolution) {
+                is ServiceResolution.Verified -> {
+                    discoveryRefreshAttempts = 0
+                    resolution.service
+                }
+                ServiceResolution.MissingCharacteristic,
+                ServiceResolution.Absent,
+                -> {
+                    logDiscoveredServices(g)
+                    val exactMissingChar = resolution is ServiceResolution.MissingCharacteristic
+                    if (ServiceDiscoveryPolicy.shouldRefreshAndRetry(exactMissingChar, discoveryRefreshAttempts)) {
+                        refreshAndRediscover(g)
+                        return
+                    }
+                    // Hard failure: exact service missed a characteristic, or
+                    // GATT cache refresh retries are exhausted. Fail the link
+                    // instead of sitting CONNECTED with no write characteristic.
+                    Log.w(TAG, "no verified SmartXonnect service on ${g.device.address}")
+                    failLink(g)
+                    return
+                }
             }
             val ch = svc.getCharacteristic(UUID.fromString(Gatt.WRITE))
             if (ch == null) {
@@ -733,37 +750,87 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
      * name-based. Discovery is a different question and this is where it is
      * answered.
      */
+    private sealed interface ServiceResolution {
+        data class Verified(val service: android.bluetooth.BluetoothGattService) : ServiceResolution
+        data object MissingCharacteristic : ServiceResolution
+        data object Absent : ServiceResolution
+    }
+
+    /**
+     * Refresh Android's cached GATT table via reflection and schedule a fresh
+     * discovery pass. Used only when discovery returned `GATT_SUCCESS` with an
+     * incomplete/absent service list (for example after an interrupted pairing
+     * or stale cache), never when the exact service was present without a
+     * required characteristic.
+     */
+    private fun refreshAndRediscover(g: BluetoothGatt) {
+        if (g !== gatt) return
+        discoveryRefreshAttempts++
+        val refreshed = refreshGattCache(g)
+        val delayMs = ServiceDiscoveryPolicy.refreshDelayMs(discoveryRefreshAttempts)
+        Log.w(
+            TAG,
+            "incomplete discovery; GATT cache refresh=$refreshed, " +
+                "retrying ($discoveryRefreshAttempts/${ServiceDiscoveryPolicy.MAX_REFRESH_RETRIES}) in ${delayMs}ms",
+        )
+        discoveryStarted = false
+        discoveryAttempts = 0
+        mainHandler.postDelayed({ startDiscovery(g) }, delayMs)
+    }
+
+    private fun refreshGattCache(g: BluetoothGatt): Boolean = try {
+        val method = g.javaClass.getMethod("refresh")
+        method.invoke(g) as? Boolean ?: false
+    } catch (e: ReflectiveOperationException) {
+        Log.d(TAG, "GATT refresh unavailable: ${e.message}")
+        false
+    } catch (e: SecurityException) {
+        Log.w(TAG, "GATT refresh refused: ${e.message}")
+        false
+    }
+
+    private fun logDiscoveredServices(g: BluetoothGatt) {
+        val summary = g.services.orEmpty().map { svc ->
+            svc.uuid.toString() to svc.characteristics.orEmpty().map { it.uuid.toString() }
+        }
+        Log.w(TAG, ServiceDiscoveryPolicy.formatDiscoveredServices(summary))
+    }
+
     @SuppressLint("MissingPermission")
-    private fun resolveVerifiedService(g: BluetoothGatt): android.bluetooth.BluetoothGattService? {
+    private fun resolveVerifiedService(g: BluetoothGatt): ServiceResolution {
         val serviceUuid = UUID.fromString(Gatt.SERVICE)
         val writeUuid = UUID.fromString(Gatt.WRITE)
         val readUuid = UUID.fromString(Gatt.READ)
 
         val exact = g.getService(serviceUuid)
-        if (exact != null) {
+        return if (exact != null) {
             val hasBoth = exact.getCharacteristic(writeUuid) != null &&
                 exact.getCharacteristic(readUuid) != null
-            if (hasBoth) return exact
-            Log.e(
-                TAG,
-                "service $serviceUuid present but a characteristic is missing; " +
-                    "refusing the link (hard failure, no fallback)",
-            )
-            return null
-        }
-
-        val byCharacteristics = g.services?.firstOrNull {
-            it.getCharacteristic(writeUuid) != null && it.getCharacteristic(readUuid) != null
-        }
-        if (byCharacteristics == null) {
-            Log.e(TAG, "no service exposes both $writeUuid and $readUuid")
+            if (hasBoth) {
+                ServiceResolution.Verified(exact)
+            } else {
+                Log.e(
+                    TAG,
+                    "service $serviceUuid present but a characteristic is missing; " +
+                        "refusing the link (hard failure, no fallback)",
+                )
+                ServiceResolution.MissingCharacteristic
+            }
         } else {
-            Log.w(
-                TAG,
-                "service UUID $serviceUuid absent; resolved by characteristics on ${byCharacteristics.uuid}",
-            )
+            val byCharacteristics = g.services?.firstOrNull {
+                it.getCharacteristic(writeUuid) != null && it.getCharacteristic(readUuid) != null
+            }
+            if (byCharacteristics == null) {
+                Log.e(TAG, "no service exposes both $writeUuid and $readUuid")
+                ServiceResolution.Absent
+            } else {
+                Log.w(
+                    TAG,
+                    "service UUID $serviceUuid absent; resolved by characteristics on ${byCharacteristics.uuid}",
+                )
+                ServiceResolution.Verified(byCharacteristics)
+            }
         }
-        return byCharacteristics
     }
 
     @SuppressLint("MissingPermission")
