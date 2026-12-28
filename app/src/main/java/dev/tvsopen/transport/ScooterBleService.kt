@@ -38,6 +38,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CompletableDeferred
 import java.util.UUID
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 enum class ConnectionState { DISCONNECTED, CONNECTING, CONNECTED }
@@ -130,14 +132,19 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
     private var discoveryAttempts = 0
     private var discoveryRefreshAttempts = 0
 
+    /** True while an optional post-discovery `requestMtu` is awaiting `onMtuChanged`. */
+    @Volatile
+    private var mtuPending = false
+
     /**
-     * Fallback discovery timer, named so it can be cancelled by identity.
-     * (The previous blanket `removeCallbacksAndMessages(null)` also wiped
-     * unrelated pending work on this handler.)
+     * Cluster addresses whose GATT stack rejected or timed out `requestMtu`.
+     * Earlier 2018 Ntorq clusters ignore `ATT_EXCHANGE_MTU_REQ` completely,
+     * stalling the ATT pipeline until Android drops the link (`status=133` or
+     * supervision timeout `status=8`). Skipping `requestMtu` on subsequent
+     * connects keeps the 20-byte SmartXonnect frames flowing cleanly.
      */
-    private val discoveryFallback: Runnable = Runnable {
-        gatt?.let { startDiscovery(it) }
-    }
+    private val mtuUnsupportedAddresses =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /**
      * Connect watchdog: if the stack never answers `connectGatt`, the link
@@ -266,6 +273,7 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         discoveryStarted = false
         discoveryAttempts = 0
         discoveryRefreshAttempts = 0
+        mtuPending = false
         runCatching { g.close() }
             .onFailure { Log.w(TAG, "gatt close: ${it.message}") }
     }
@@ -463,17 +471,12 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
                     mainHandler.removeCallbacks(connectTimeout)
                     _state.value = ConnectionState.CONNECTED
                     try {
-                        // Discovery must NOT be issued while the MTU exchange is
-                        // in flight: the stack answers it with BUSY and
-                        // `onServicesDiscovered` is then never called, so the
-                        // link sits "connected" with no write characteristic
-                        // forever. This was invisible on the Ntorq and showed up
-                        // on the first peripheral that took the MTU seriously.
-                        if (g.requestMtu(Gatt.REQUESTED_MTU)) {
-                            mainHandler.postDelayed(discoveryFallback, DISCOVERY_FALLBACK_MS)
-                        } else {
-                            startDiscovery(g)
-                        }
+                        // Discover services FIRST, before any MTU exchange.
+                        // Earlier 2018 Ntorq clusters ignore ATT_EXCHANGE_MTU_REQ;
+                        // issuing requestMtu(512) ahead of discovery stalled
+                        // discovery behind the pending ATT transaction until
+                        // supervision timeout (status=8) or MTU timeout (status=133).
+                        startDiscovery(g)
                     } catch (e: SecurityException) {
                         // Permission revoked between connect and setup: fail
                         // the link loudly instead of sitting CONNECTED with
@@ -484,6 +487,15 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
                 }
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
+                    if (mtuPending) {
+                        mtuPending = false
+                        mtuUnsupportedAddresses.add(g.device.address)
+                        Log.w(
+                            TAG,
+                            "GATT disconnected while MTU exchange was pending; " +
+                                "skipping MTU request on future connects",
+                        )
+                    }
                     Log.w(TAG, "GATT disconnected (status=$status)")
                     _state.value = ConnectionState.DISCONNECTED
                     // Must release the client here, not just clear the
@@ -588,11 +600,15 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
                 Log.d(TAG, "ignoring MTU callback from a closed client")
                 return
             }
+            mtuPending = false
             Log.i(TAG, "MTU=$mtu status=$status")
-            // The MTU exchange is done, so discovery is safe now. Calling this
-            // here rather than from onConnectionStateChange is what makes
-            // onServicesDiscovered actually fire.
-            startDiscovery(g)
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                mtuUnsupportedAddresses.add(g.device.address)
+                Log.w(
+                    TAG,
+                    "MTU exchange failed (status=$status); skipping MTU request on future connects",
+                )
+            }
         }
 
         override fun onDescriptorWrite(
@@ -644,6 +660,7 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         if (next == null) {
             // Queue drained: notifications are on and app writes may start.
             subscribing = false
+            maybeRequestMtu(g)
             return
         }
         // The two writeDescriptor overloads differ in return type: the API-33 one
@@ -706,7 +723,6 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
     private fun startDiscovery(g: BluetoothGatt) {
         if (g !== gatt || discoveryStarted) return
         discoveryStarted = true
-        mainHandler.removeCallbacks(discoveryFallback)
         if (!discoverServices(g)) {
             discoveryStarted = false
             retryDiscovery(g)
@@ -850,6 +866,7 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         }
         if (pending.isEmpty()) {
             subscribing = false
+            maybeRequestMtu(g)
             return
         }
         synchronized(cccdLock) {
@@ -859,19 +876,33 @@ class ScooterBleService(private val context: Context) : ClusterTransport {
         writeNextCccd(g)
     }
 
+    /**
+     * Request a larger MTU after discovery and CCCD subscription finish,
+     * unless this cluster address previously failed or timed out an MTU
+     * exchange.
+     */
+    @SuppressLint("MissingPermission")
+    private fun maybeRequestMtu(g: BluetoothGatt) {
+        if (g !== gatt) return
+        if (g.device.address in mtuUnsupportedAddresses) {
+            Log.d(TAG, "skipping MTU request (previously unsupported on this cluster)")
+            return
+        }
+        mtuPending = true
+        val ok = try {
+            g.requestMtu(Gatt.REQUESTED_MTU)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "MTU request refused: ${e.message}")
+            false
+        }
+        if (!ok) mtuPending = false
+    }
+
     companion object {
         private const val TAG = "ScooterBle"
 
         /** Bounded CCCD retries before the link is failed and reconnect runs. */
         private const val CCCD_MAX_RETRIES = 2
-
-        /**
-         * How long to wait for `onMtuChanged` before starting discovery anyway.
-         *
-         * Long enough for a slow peripheral to answer the MTU exchange, short
-         * enough that a stack which never reports it does not stall the link.
-         */
-        private const val DISCOVERY_FALLBACK_MS = 2500L
         private const val DISCOVERY_RETRIES = 3
 
         /** How long a GATT connect may stay unanswered before it is a failure. */

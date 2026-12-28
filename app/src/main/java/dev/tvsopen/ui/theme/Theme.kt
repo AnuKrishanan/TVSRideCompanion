@@ -1,117 +1,41 @@
 package dev.tvsopen.ui.theme
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+
+private val DefaultLightScheme = buildExpressiveColorScheme(NtorqPalette.CLASSIC_BLUE, SurfaceStyle.LIGHT)
+private val DefaultLightTiles = buildExpressiveTilePalette(DefaultLightScheme)
+
+val LocalTilePalette = staticCompositionLocalOf { DefaultLightTiles }
 
 /**
- * Palette, mapped from the token set in `DESIGN.md` (Coinbase-inspired
- * system: single blue accent, white canvas, near-black dark canvas).
- *
- * Token mapping (light / dark):
- * - primary #0052FF both; CTAs stay blue on either canvas per the system.
- * - primaryContainer is the neutral card fill (surface-strong #EEF0F3 /
- *   surface-dark-elevated #16181C), not a blue tint: blue is scarce.
- * - tertiary is the darker/faded blue step (primary-active #003ECC /
- *   primary-disabled #A8B8CC, readable on black). It signals WARN-level
- *   and unverified-provenance rows, never brand.
- * - error is semantic-down #CF202F, text/fill per the trading-semantics rule.
- *
- * Two deliberate constraints, both about not misrepresenting provenance:
- *
- *  1. Not TVS's racing red/black. This is an unaffiliated project; borrowing
- *     their brand palette would imply endorsement.
- *  2. No TVS or Jupiter marks, logos or model wordmarks anywhere in the UI. The
- *     layout is adapted from `overclock98/JupiterRideCompanion` (CC BY-NC 4.0),
- *     whose header carries the TVS logo and the Jupiter name. We keep the
- *     *structure* — name, connection pill, status dot — and substitute our own
- *     identifiers. See `research/SOURCES.md`.
- */
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF0052FF),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEEF0F3),
-    onPrimaryContainer = Color(0xFF0A0B0D),
-    secondary = Color(0xFF5B616E),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFEEF0F3),
-    onSecondaryContainer = Color(0xFF0A0B0D),
-    tertiary = Color(0xFF003ECC),
-    tertiaryContainer = Color(0xFFEEF0F3),
-    onTertiaryContainer = Color(0xFF0A0B0D),
-    error = Color(0xFFCF202F),
-    onError = Color.White,
-    background = Color(0xFFFFFFFF),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0A0B0D),
-    surfaceVariant = Color(0xFFF7F7F7),
-    onSurfaceVariant = Color(0xFF5B616E),
-    outline = Color(0xFFDEE1E6),
-)
-
-/**
- * Tile fills, drawn from the `DESIGN.md` neutral surfaces.
- *
- * Every tile is the same fill (surface-soft #F7F7F7 / surface-dark-elevated
- * #16181C). Separation between adjacent tiles comes from the 1dp hairline
- * border on each tile Surface (`outline` token) — the system's own
- * "hairline border on white" card treatment — not from hue cycling. The old
- * three-hue cycle existed only to keep same-colour neighbours apart, and a
- * single neutral plus border does that with less visual noise.
- *
- * `connected` is the token semantic green #05B169: a status dot, never text.
- */
-@Immutable
-data class TilePalette(
-    val largeLeft: Color,
-    val largeRight: Color,
-    val neutral: Color,
-    val accent: Color,
-    val connected: Color,
-)
-
-private val LightTiles = TilePalette(
-    largeLeft = Color(0xFFF7F7F7),
-    largeRight = Color(0xFFF7F7F7),
-    neutral = Color(0xFFF7F7F7),
-    accent = Color(0xFFF7F7F7),
-    connected = Color(0xFF05B169),   // status dot
-)
-
-private val DarkTiles = TilePalette(
-    largeLeft = Color(0xFF16181C),
-    largeRight = Color(0xFF16181C),
-    neutral = Color(0xFF16181C),
-    accent = Color(0xFF16181C),
-    connected = Color(0xFF05B169),   // status dot
-)
-
-val LocalTilePalette = staticCompositionLocalOf { LightTiles }
-
-/**
- * The single switch used everywhere.
- *
- * Material defaults derive the off-track from the scheme, which went
- * near-invisible once tiles turned neutral white: a pale track on a
- * near-white tile. This pins both states to explicit tokens — blue track
- * when on, mid-grey track with a white thumb when off — chosen per canvas
- * by surface luminance so a theme-mode override still resolves correctly.
+ * The single switch used everywhere, styled with Material 3 Expressive tokens
+ * so it adapts automatically to Light, Dark, Deep Black, and any selected
+ * [NtorqPalette].
  *
  * Pass `onCheckedChange = null` when a parent row is the toggleable target
  * (see `SettingSwitchRow`); the switch is then display-only.
@@ -122,7 +46,7 @@ fun AppSwitch(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
     Switch(
         checked = checked,
         onCheckedChange = onCheckedChange,
@@ -135,89 +59,142 @@ fun AppSwitch(
             modifier
         },
         colors = SwitchDefaults.colors(
-            checkedTrackColor = Color(0xFF0052FF),
-            checkedThumbColor = Color.White,
+            checkedTrackColor = scheme.primary,
+            checkedThumbColor = scheme.onPrimary,
             checkedBorderColor = Color.Transparent,
-            uncheckedTrackColor = if (dark) Color(0xFF5B616E) else Color(0xFFA8ACB3),
-            uncheckedThumbColor = Color.White,
-            uncheckedBorderColor = Color.Transparent,
+            uncheckedTrackColor = scheme.surfaceContainerHighest,
+            uncheckedThumbColor = scheme.outline,
+            uncheckedBorderColor = scheme.outline,
         ),
     )
 }
 
+/**
+ * Material 3 Expressive typography: stronger display and headline weight
+ * contrast paired with crisp tracked eyebrow labels.
+ */
 private val AppTypography = Typography(
-    headlineLarge = TextStyle(fontSize = 30.sp, fontWeight = FontWeight.Normal),
-    titleMedium = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-    bodyMedium = TextStyle(fontSize = 14.sp),
-    bodySmall = TextStyle(fontSize = 12.sp),
+    displaySmall = TextStyle(
+        fontSize = 36.sp,
+        lineHeight = 42.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp,
+    ),
+    headlineLarge = TextStyle(
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp,
+    ),
+    headlineMedium = TextStyle(
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp,
+    ),
+    titleLarge = TextStyle(
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    titleMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.1.sp,
+    ),
+    labelLarge = TextStyle(
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
+    labelMedium = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+)
+
+/** Generous Material 3 Expressive corner radii across cards, chips, and sheets. */
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 /**
- * Tabular numerals, per `DESIGN.md` (`number-display`, weight 500, mono).
- * System monospace: the licensed brand mono has an Inter/JetBrains substitute
- * on the web, but this app ships no fonts and requests no network, so the
- * platform face is the honest stand-in. Applied to telemetry readouts only,
- * never to prose.
+ * Tabular numerals for telemetry readouts only, never prose.
  */
 val NumberStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
-    fontWeight = FontWeight.Medium,
+    fontWeight = FontWeight.SemiBold,
 )
 
-/**
- * Dark scheme: near-black canvas #0A0B0D with #16181C elevated cards, per
- * `DESIGN.md` (`surface-dark`, `surface-dark-elevated`). Blue stays #0052FF —
- * CTAs are blue pills on either canvas. Error stays semantic-down #CF202F,
- * which is the system's own dark-hero price-cell treatment.
- */
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF0052FF),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF16181C),
-    onPrimaryContainer = Color(0xFFFFFFFF),
-    secondary = Color(0xFFA8ACB3),
-    secondaryContainer = Color(0xFF16181C),
-    onSecondaryContainer = Color(0xFFFFFFFF),
-    tertiary = Color(0xFFA8B8CC),
-    tertiaryContainer = Color(0xFF16181C),
-    onTertiaryContainer = Color(0xFFFFFFFF),
-    error = Color(0xFFCF202F),
-    onError = Color.White,
-    background = Color(0xFF0A0B0D),
-    surface = Color(0xFF0A0B0D),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF16181C),
-    onSurfaceVariant = Color(0xFFA8ACB3),
-    outline = Color(0xFF5B616E),
-)
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
- * Applies the palette for [mode].
+ * Applies the Material 3 Expressive palette for [mode] and [palette].
  *
- * [ThemeMode.AUTO] follows the system setting, which is why this takes a
- * `darkTheme` boolean computed by the caller rather than calling
- * `isSystemInDarkTheme()` internally — the caller already needs to read it to
- * keep the two in sync.
+ * [ThemeMode.AUTO] follows the system setting via [darkTheme].
+ * [ThemeMode.DEEP_BLACK] renders true `#000000` AMOLED surfaces and system bars.
  */
 @Composable
 fun TVSRideTheme(
     mode: ThemeMode = ThemeMode.AUTO,
     darkTheme: Boolean = isSystemInDarkTheme(),
+    palette: NtorqPalette = ThemePrefs.palette,
     content: @Composable () -> Unit,
 ) {
-    val useDark = when (mode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.AUTO -> darkTheme
+    val surfaceStyle = resolveSurfaceStyle(mode, darkTheme)
+    val colorScheme = remember(palette, surfaceStyle) {
+        buildExpressiveColorScheme(palette, surfaceStyle)
     }
+    val tilePalette = remember(colorScheme) {
+        buildExpressiveTilePalette(colorScheme)
+    }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        val isLight = surfaceStyle == SurfaceStyle.LIGHT
+        val statusBarColor = colorScheme.background.toArgb()
+        val navBarColor = if (surfaceStyle == SurfaceStyle.DEEP_BLACK) {
+            Color.Black.toArgb()
+        } else {
+            colorScheme.surfaceContainer.toArgb()
+        }
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            @Suppress("DEPRECATION")
+            window.statusBarColor = statusBarColor
+            @Suppress("DEPRECATION")
+            window.navigationBarColor = navBarColor
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = isLight
+            controller.isAppearanceLightNavigationBars = isLight
+        }
+    }
+
     CompositionLocalProvider(
-        LocalTilePalette provides if (useDark) DarkTiles else LightTiles,
+        LocalTilePalette provides tilePalette,
     ) {
         MaterialTheme(
-            colorScheme = if (useDark) DarkColors else LightColors,
+            colorScheme = colorScheme,
             typography = AppTypography,
+            shapes = AppShapes,
             content = content,
         )
     }

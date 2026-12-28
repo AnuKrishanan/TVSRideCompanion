@@ -66,7 +66,8 @@ object DataExport {
                 .put("mirrorPhoneCalls", prefs.mirrorPhoneCalls)
                 .put("mirrorMessages", prefs.mirrorMessages)
                 .put("rideMode", prefs.rideMode)
-                .put("theme", ThemePrefs.mode.name),
+                .put("theme", ThemePrefs.mode.name)
+                .put("themePalette", ThemePrefs.palette.name),
         )
 
         return root.toString(2)

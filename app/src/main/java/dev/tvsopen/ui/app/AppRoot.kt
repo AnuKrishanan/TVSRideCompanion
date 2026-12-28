@@ -16,7 +16,11 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -169,21 +173,44 @@ internal fun AppRoot(
         if (state.externalDestination != null) showInAppNav = true
     }
 
-    TVSRideTheme(mode = ThemePrefs.mode, darkTheme = isSystemInDarkTheme()) {
+    TVSRideTheme(
+        mode = ThemePrefs.mode,
+        darkTheme = isSystemInDarkTheme(),
+        palette = ThemePrefs.palette,
+    ) {
         Scaffold(
             bottomBar = {
                 // Hidden while the scanner is open. The scan screen is a
                 // full-screen takeover with its own back arrow, so a live
                 // nav bar underneath was an affordance that lied: tapping a
                 // tab highlighted it and left you exactly where you were.
-                if (!state.scanning && !showInAppNav && !introVisible) NavigationBar {
-                    Tab.entries.forEach { item ->
-                        NavigationBarItem(
-                            selected = tab == item,
-                            onClick = { tab = item },
-                            icon = { Icon(item.icon, contentDescription = item.label) },
-                            label = { Text(item.label) },
-                        )
+                if (!state.scanning && !showInAppNav && !introVisible) {
+                    val scheme = MaterialTheme.colorScheme
+                    NavigationBar(
+                        containerColor = scheme.surfaceContainer,
+                        tonalElevation = 0.dp,
+                    ) {
+                        Tab.entries.forEach { item ->
+                            val selected = tab == item
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { tab = item },
+                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                label = {
+                                    Text(
+                                        item.label,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = scheme.onPrimaryContainer,
+                                    selectedTextColor = scheme.onSurface,
+                                    indicatorColor = scheme.primaryContainer,
+                                    unselectedIconColor = scheme.onSurfaceVariant,
+                                    unselectedTextColor = scheme.onSurfaceVariant,
+                                ),
+                            )
+                        }
                     }
                 }
             },
