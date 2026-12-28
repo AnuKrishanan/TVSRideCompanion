@@ -55,13 +55,14 @@ Rendered disconnected by the screenshot tests (1080×2400). A genuinely new
 user sees the intro first; the screens behind it are the state after the
 prompts. No location, no street names, no device
 identifiers: the cluster MAC is redacted wherever the UI shows it. The More
-shot is cropped from the full-length capture to the Connection section,
-where the link cadence settings live.
+shot shows the Appearance section with the Light, Dark and Deep Black modes
+and the Ntorq colourway picker.
 
 <p align="center">
   <img src="docs/screenshots/intro.png" width="240" alt="First-run intro" />
   <img src="docs/screenshots/home.png" width="240" alt="Home" />
   <img src="docs/screenshots/overview.png" width="240" alt="Overview, disconnected" />
+  <img src="docs/screenshots/more.png" width="240" alt="More — Appearance and Ntorq themes" />
 </p>
 
 More and Scan captures live in the screenshot-test baselines
