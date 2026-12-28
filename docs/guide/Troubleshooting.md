@@ -33,6 +33,10 @@
   actively navigating. **More** shows whether the listener is actually
   receiving, not just whether the toggle is on.
 - Mirroring must be on (Home → Mirror navigation, on by default).
+- **Google Maps:** mirroring requires Google Maps' live navigation
+  notification to be visible. If nothing appears while Google Maps is on
+  screen, put Google Maps in the **background** (switch to TVSRide or the
+  home screen) so the live notification is posted.
 - Check the **Log** tab: frames in = telemetry arriving; no frames = a
   link problem, not a display problem.
 - For in-app navigation: GPS fix first, then Start. The maneuver banner
@@ -40,10 +44,16 @@
 
 ## Guidance freezes with the screen off
 
-Grant **background location** when the map screen asks (Android 11+ sends
-you to the app's Settings page for this — it cannot be granted from a
-dialog). Some makers also battery-optimise aggressive background apps;
-excluding TVSRide from battery optimisation helps on those devices.
+- **In-app navigation:** grant **background location** when the map screen
+  asks (Android 11+ sends you to the app's Settings page for this — it
+  cannot be granted from a dialog). Some makers also battery-optimise
+  aggressive background apps; excluding TVSRide from battery optimisation
+  helps on those devices.
+- **Google Maps mirroring:** turning the screen off can cause Google Maps
+  to stop updating its live notification — or pause/stop navigation
+  altogether — which stops updates to the cluster. Keep the screen awake
+  while mirroring Google Maps (and exclude Google Maps from battery
+  optimisation), or switch to **In-app navigation** for screen-off riding.
 
 ## The cluster clock looks wrong
 

@@ -110,6 +110,15 @@ listener is actually bound, not just whether the Settings toggle is on. If the
 system kills the listener, the app asks to be rebound so mirroring recovers
 without a restart.
 
+**Google Maps mirroring** relies on Google Maps posting its live turn-by-turn
+notification. If turns do not appear on the cluster while Google Maps is open
+in the foreground, put Google Maps in the **background** (switch to TVSRide or
+the home screen) so Android displays the live notification. Turning the
+**screen off** can also cause Google Maps to stop updating its notification —
+or stop navigating altogether — which halts cluster updates; keep the screen
+awake while mirroring Google Maps, or use TVSRide's in-app navigation for
+screen-off riding.
+
 The cluster's first line is firmware-rendered (distance-to-turn integer +
 pictogram from the control frame); the app writes its text — the countdown
 phrase inside 1 km of a turn, the rolling street name beyond it — on the

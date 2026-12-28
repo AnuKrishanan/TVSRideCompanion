@@ -40,6 +40,13 @@ and renders the pictogram, countdown and street name on the cluster.
 - A 3-minute watchdog clears the cluster HUD if no new step arrives.
 - The cluster's first line is firmware-rendered (distance-to-turn +
   pictogram); the app writes its text on the second line (12 characters).
+- **Google Maps note:** mirroring depends on Google Maps' live turn-by-turn
+  notification. You may need to put Google Maps in the **background** after
+  starting navigation so the live notification appears. With the **screen
+  off**, Google Maps may stop sending notification updates — or stop
+  navigating — which stops cluster updates. Keep the screen awake while
+  mirroring Google Maps, or use **In-app navigation** below for screen-off
+  riding.
 
 ## 2. In-app navigation
 
