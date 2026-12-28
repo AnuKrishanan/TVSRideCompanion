@@ -13,23 +13,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.automirrored.filled.BluetoothSearching
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import dev.tvsopen.ui.theme.AppSwitch
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,17 +37,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.prefs.RidePrefs
+import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.transport.BondState
 import dev.tvsopen.transport.Discovered
 import dev.tvsopen.transport.ScooterPairing
 import dev.tvsopen.transport.ScooterScanner
+import dev.tvsopen.ui.components.ButtonContent
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.GroupGap
+import dev.tvsopen.ui.components.IconBadge
+import dev.tvsopen.ui.components.SettingsRow
+import dev.tvsopen.ui.components.TonalCard
+import dev.tvsopen.ui.components.inGroup
+import dev.tvsopen.ui.theme.AppSwitch
 
 /**
  * Pick-a-scooter.
@@ -117,50 +123,35 @@ fun ScanScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Column(Modifier.weight(1f)) {
-                Text("Find your scooter", style = MaterialTheme.typography.titleLarge)
+                Text("Find your scooter", style = MaterialTheme.typography.headlineSmall)
                 Text(
                     if (state.scanning) "Scanning — turn the ignition on"
                     else "Scan stopped",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (state.scanning) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
             }
         }
 
         PairModeCard(pairing.pairModeInstructions, bond)
 
-        Surface(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-        ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        TonalCard(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            SettingsRow(
+                title = "Only SmartXonnect clusters",
+                // Kept short on purpose: a three-line wrap runs the
+                // text up against the switch and reads as clipped.
+                subtitle = "Turn off if it never appears — flipping rescans",
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Only SmartXonnect clusters",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    Text(
-                        // Kept short on purpose: a three-line wrap runs the
-                        // text up against the switch and reads as clipped.
-                        "Turn off if it never appears — flipping rescans",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 AppSwitch(
                     checked = onlySmartXonnect,
                     onCheckedChange = { enabled ->
@@ -173,17 +164,12 @@ fun ScanScreen(
         }
 
         state.error?.let { err ->
-            Surface(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                shape = RoundedCornerShape(12.dp),
+            TonalCard(
+                Modifier.padding(horizontal = 16.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.errorContainer,
             ) {
-                Text(
-                    err,
-                    Modifier.padding(12.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                )
+                Text(err, Modifier.padding(CardPadding), style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -207,13 +193,7 @@ fun ScanScreen(
                 },
                 action = {
                     Button(onClick = { scanner.start(onlySmartXonnect) }) {
-                        Icon(
-                            Icons.Filled.Bluetooth,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Scan again")
+                        ButtonContent(Icons.Filled.Bluetooth, "Scan again")
                     }
                 },
             )
@@ -221,9 +201,9 @@ fun ScanScreen(
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(GroupGap),
             ) {
-                items(state.devices, key = { it.address }) { d ->
+                itemsIndexed(state.devices, key = { _, d -> d.address }) { index, d ->
                     // Explicit choice, then the default model, and only then the
                     // name-based guess — which for this cluster is UNKNOWN.
                     val savedChoice = remember(d.address) {
@@ -235,6 +215,7 @@ fun ScanScreen(
                         ?: if (d.isSmartXonnect) defaultModel else d.guessedModel
                     DeviceRow(
                         device = d,
+                        shape = MaterialTheme.shapes.large.inGroup(index, state.devices.size),
                         expanded = expanded == d.address,
                         model = chosen,
                         bonded = pairing.isBonded(d.address),
@@ -267,27 +248,25 @@ fun ScanScreen(
  */
 @Composable
 private fun PairModeCard(steps: List<String>, bond: BondState) {
-    Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(16.dp),
+    TonalCard(
+        Modifier.padding(horizontal = 16.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(CardPadding)) {
             Text(
                 "First time? Put the scooter in pair mode",
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Spacer(Modifier.height(4.dp))
             steps.forEach { step ->
                 Text(
                     "• $step",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(top = 3.dp),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 when (bond) {
                     is BondState.Pairing -> "Pairing…"
@@ -296,7 +275,6 @@ private fun PairModeCard(steps: List<String>, bond: BondState) {
                     BondState.Idle -> "You only do this once. After pairing, the app connects on its own."
                 },
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
     }
@@ -319,12 +297,7 @@ private fun CentredNote(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(horizontal = 28.dp),
         ) {
-            Icon(
-                Icons.AutoMirrored.Filled.BluetoothSearching,
-                contentDescription = null,
-                modifier = Modifier.size(44.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            IconBadge(Icons.AutoMirrored.Filled.BluetoothSearching)
             Spacer(Modifier.height(12.dp))
             Text(
                 text,
@@ -343,6 +316,7 @@ private fun CentredNote(
 @Composable
 private fun DeviceRow(
     device: Discovered,
+    shape: Shape,
     expanded: Boolean,
     model: VehicleModel,
     bonded: Boolean,
@@ -351,36 +325,39 @@ private fun DeviceRow(
     onPair: () -> Unit,
     onConnect: () -> Unit,
 ) {
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    val muted = if (device.isSmartXonnect) scheme.onSecondaryContainer else scheme.onSurfaceVariant
+    TonalCard(
         onClick = onToggle,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = if (device.isSmartXonnect) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant,
+        shape = shape,
+        color = if (device.isSmartXonnect) scheme.secondaryContainer else scheme.surfaceBright,
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(CardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.Bluetooth,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                    tint = if (device.isSmartXonnect) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(12.dp))
+                if (device.isSmartXonnect) {
+                    IconBadge(Icons.Filled.Bluetooth, container = scheme.primary, tint = scheme.onPrimary)
+                } else {
+                    IconBadge(
+                        Icons.Filled.Bluetooth,
+                        container = scheme.surfaceContainerHighest,
+                        tint = scheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         device.name ?: "Unnamed device",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         device.address,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = muted,
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                // Capped so the longest verdict wraps here instead of squeezing
+                // the device's name.
+                Column(Modifier.widthIn(max = 96.dp), horizontalAlignment = Alignment.End) {
                     Text("${device.rssi} dBm", style = MaterialTheme.typography.bodySmall)
                     Text(
                         when {
@@ -391,8 +368,9 @@ private fun DeviceRow(
                             device.byName -> "likely cluster (name only)"
                             else -> "not a cluster"
                         },
+                        textAlign = TextAlign.End,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = muted,
                     )
                 }
             }
@@ -401,13 +379,7 @@ private fun DeviceRow(
                 Spacer(Modifier.height(12.dp))
                 if (!bonded) {
                     OutlinedButton(onClick = onPair, modifier = Modifier.fillMaxWidth()) {
-                        Icon(
-                            Icons.Filled.Link,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Pair with this scooter (first time only)")
+                        ButtonContent(Icons.Filled.Link, "Pair with this scooter (first time only)")
                     }
                     Spacer(Modifier.height(10.dp))
                 }
@@ -415,7 +387,7 @@ private fun DeviceRow(
                 Text(
                     "Wrong model means the wrong frame table.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = muted,
                 )
                 Spacer(Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

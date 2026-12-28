@@ -3,11 +3,15 @@ package dev.tvsopen.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,6 +20,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.tvsopen.R
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.SettingsInfo
 
 /**
  * The short first-run intro: why permissions are asked, how to put the
@@ -42,35 +48,47 @@ fun IntroScreen(
     ) {
         Text(
             stringResource(R.string.intro_title),
-            style = MaterialTheme.typography.headlineSmall,
+            Modifier.padding(top = 28.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.headlineLarge,
         )
-        IntroCard(
-            title = stringResource(R.string.intro_permissions_title),
-            body = stringResource(R.string.intro_permissions_body),
-        )
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.intro_scooter_title),
-                    style = MaterialTheme.typography.bodyLarge,
+        CardGroup {
+            card {
+                SettingsInfo(
+                    title = stringResource(R.string.intro_permissions_title),
+                    body = stringResource(R.string.intro_permissions_body),
+                    icon = Icons.Filled.Shield,
                 )
-                steps.forEachIndexed { index, step ->
-                    Text(
-                        "${index + 1}. $step",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+            }
+            card {
+                SettingsInfo(
+                    title = stringResource(R.string.intro_scooter_title),
+                    body = null,
+                    icon = Icons.Filled.Bluetooth,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        steps.forEachIndexed { index, step ->
+                            Text(
+                                "${index + 1}. $step",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
+            card {
+                SettingsInfo(
+                    title = stringResource(R.string.intro_problems_title),
+                    body = stringResource(R.string.intro_problems_body),
+                    icon = Icons.AutoMirrored.Filled.HelpOutline,
+                )
+            }
         }
-        IntroCard(
-            title = stringResource(R.string.intro_problems_title),
-            body = stringResource(R.string.intro_problems_body),
-        )
         Button(
             onClick = onContinue,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
-            Text(continueLabel)
+            Text(continueLabel, style = MaterialTheme.typography.titleMedium)
         }
         Text(
             stringResource(R.string.intro_footer_note),
@@ -79,19 +97,5 @@ fun IntroScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
-    }
-}
-
-@Composable
-private fun IntroCard(title: String, body: String, modifier: Modifier = Modifier) {
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
