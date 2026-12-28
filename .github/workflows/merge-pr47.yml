@@ -1,0 +1,141 @@
+name: Merge PR 47 with preserved themes
+
+# TEMPORARY: completes the PR #47 merge on CI (builds are CI-only here).
+# Resolved text files live on merge-pr47-resolution; this workflow merges
+# PR #47 head, applies that resolution, re-records screenshot baselines,
+# verifies, commits the merge to master and deletes itself + the branch.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/merge-pr47.yml
+
+permissions:
+  contents: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Merge PR 47 and apply resolution
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin pull/47/head:refs/remotes/pr/47 merge-pr47-resolution
+          git merge --no-commit pr/47 || true
+          git checkout origin/merge-pr47-resolution -- DESIGN.md
+          git checkout origin/merge-pr47-resolution -- README.md
+          git checkout origin/merge-pr47-resolution -- app/src/main/assets/licenses/Figtree-OFL.txt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/CLAUDE.md
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/HomeScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/IntroScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/LogScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/MapNavScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/MoreScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/OverviewScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/ScanScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/SectionLabel.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/SettingSwitchRow.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/app/AppRoot.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/components/CardGroup.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/components/LargeTitleScreen.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/components/SettingsRow.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/components/StatTile.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/components/StatusChip.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/AboutSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/AlertsSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/AppearanceSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/ConnectionSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/DataExportSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/ExtraPackageCard.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/KeepAliveSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/PermissionsSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/RiderNameCard.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/RidesSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/SupportSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/more/TestingSection.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/theme/AppFont.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/theme/FallbackColors.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/theme/NtorqPalette.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/ui/theme/Theme.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/drawable/ic_launcher_background.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/drawable/ic_launcher_foreground.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/values-night-v31/colors.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/values-night/colors.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/values-v31/colors.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/values/colors.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/values/strings.xml
+          git checkout origin/merge-pr47-resolution -- app/src/main/res/values/themes.xml
+          git checkout origin/merge-pr47-resolution -- app/src/test/java/dev/tvsopen/ui/screenshot/ScreenCaptureBase.kt
+          git checkout origin/merge-pr47-resolution -- app/src/test/java/dev/tvsopen/ui/screenshot/TallScreensScreenshotTest.kt
+          git checkout origin/merge-pr47-resolution -- design/icon.svg
+          git checkout origin/merge-pr47-resolution -- research/SOURCES.md
+          git rm -f --ignore-unmatch app/src/main/res/drawable/ic_launcher_monochrome.xml app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml design/tokens.json
+          git checkout HEAD -- app/src/test/screenshots/
+          git add -A
+          if git diff --name-only --diff-filter=U | grep .; then
+            echo "::error::unresolved conflicts remain"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          git status --short
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Locate the Android SDK
+        run: |
+          : "${ANDROID_HOME:?ANDROID_HOME is not set on this runner}"
+          SDKMANAGER=$(ls -d "${ANDROID_HOME}"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under ANDROID_HOME"
+            exit 1
+          fi
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          "$SDKMANAGER" --version
+
+      - name: Install SDK packages
+        run: |
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Record screenshot baselines
+        run: ./gradlew :app:recordRoborazziDebug --stacktrace
+
+      - name: Refresh docs screenshots from baselines
+        run: |
+          set -euo pipefail
+          base=app/src/test/screenshots/dev.tvsopen.ui.screenshot.ScreensScreenshotTest
+          cp "$base.introLight.png" docs/screenshots/intro.png
+          cp "$base.homeLight.png" docs/screenshots/home.png
+          cp "$base.overviewLight.png" docs/screenshots/overview.png
+          cp "$base.logLight.png" docs/screenshots/log.png
+          cp "$base.moreLight.png" docs/screenshots/more.png
+
+      - name: Verify end to end
+        run: ./gradlew :app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleDebug --stacktrace
+
+      - name: Commit merge and clean up
+        run: |
+          set -euo pipefail
+          git rm .github/workflows/merge-pr47.yml
+          git add -A
+          git status --short
+          git commit -m "Merge pull request #47 from ten24bytes/feat/material-you" -m "Material You restyle integrated with M3 Expressive Ntorq colourways, Deep Black and Wallpaper palette preserved; screenshot baselines re-recorded on CI."
+          git push origin HEAD:master
+          git push origin --delete merge-pr47-resolution || true
