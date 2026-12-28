@@ -1,13 +1,7 @@
 package dev.tvsopen.ui.more
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,8 +16,11 @@ import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.ui.HomeCard
 import dev.tvsopen.ui.SectionLabel
 import dev.tvsopen.ui.SettingSwitchRow
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.SettingsInfo
+import dev.tvsopen.ui.components.TonalCard
 
-/** Keep-screen-on and the Home card chooser. */
+/** Keep-screen-on (a testing aid) and the Home card chooser. */
 internal fun LazyListScope.testingSection(
     prefs: RidePrefs,
     vehicleModel: VehicleModel,
@@ -31,31 +28,21 @@ internal fun LazyListScope.testingSection(
     onKeepScreenOnChange: (Boolean) -> Unit,
 ) {
     item { SectionLabel(stringResource(R.string.more_section_testing)) }
-    item { KeepScreenOnCard(enabled = keepScreenOn, onChange = onKeepScreenOnChange) }
-    item { HomeCardsCard(prefs = prefs, vehicleModel = vehicleModel) }
-}
-
-/** Testing aid: keeps the screen awake while the app is open. */
-@Composable
-internal fun KeepScreenOnCard(
-    enabled: Boolean,
-    onChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+    item {
+        TonalCard {
             SettingSwitchRow(
                 title = stringResource(R.string.more_keep_screen_on_title),
                 subtitle = stringResource(R.string.more_keep_screen_on_body),
-                checked = enabled,
-                onCheckedChange = onChange,
+                checked = keepScreenOn,
+                onCheckedChange = onKeepScreenOnChange,
             )
         }
     }
+    item { HomeCardsGroup(prefs, vehicleModel, Modifier.padding(top = 12.dp)) }
 }
 
 @Composable
-internal fun HomeCardsCard(
+private fun HomeCardsGroup(
     prefs: RidePrefs,
     vehicleModel: VehicleModel,
     modifier: Modifier = Modifier,
@@ -69,18 +56,15 @@ internal fun HomeCardsCard(
                 intersect HomeCard.supported(vehicleModel),
         )
     }
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                stringResource(R.string.more_home_cards_title),
-                style = MaterialTheme.typography.bodyLarge,
+    CardGroup(modifier) {
+        card {
+            SettingsInfo(
+                title = stringResource(R.string.more_home_cards_title),
+                body = stringResource(R.string.more_home_cards_body, vehicleModel.displayName),
             )
-            Text(
-                stringResource(R.string.more_home_cards_body, vehicleModel.displayName),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            HomeCard.supported(vehicleModel).forEach { card ->
+        }
+        HomeCard.supported(vehicleModel).forEach { card ->
+            card {
                 SettingSwitchRow(
                     title = card.label,
                     subtitle = null,
@@ -89,7 +73,6 @@ internal fun HomeCardsCard(
                         chosen = if (on) chosen + card else chosen - card
                         prefs.homeCardsOverride = chosen.map { it.key }.toSet()
                     },
-                    titleStyle = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

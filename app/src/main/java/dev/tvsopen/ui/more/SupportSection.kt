@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,25 +37,25 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.tvsopen.R
 import dev.tvsopen.log.Log
 import dev.tvsopen.nav.maps.KofiWidget
+import dev.tvsopen.ui.components.SettingsInfo
+import dev.tvsopen.ui.components.TonalCard
 
 /** Support (Ko-fi) card in More. The widget loads only in its dialog. */
 internal fun LazyListScope.supportSection() {
-    item { SupportCard() }
+    item { SupportCard(Modifier.padding(top = 20.dp)) }
 }
 
 @Composable
 internal fun SupportCard(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var showWidget by remember { mutableStateOf(false) }
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.more_support_title), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                stringResource(R.string.more_support_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = { showWidget = true }) {
+    TonalCard(modifier) {
+        SettingsInfo(
+            title = stringResource(R.string.more_support_title),
+            body = stringResource(R.string.more_support_body),
+            icon = Icons.Filled.Favorite,
+        ) {
+            FilledTonalButton(onClick = { showWidget = true }) {
                 Text(stringResource(R.string.more_support_open))
             }
         }
@@ -110,7 +112,7 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = { openUrl(ctx, GITHUB_SPONSORS_URL) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -119,13 +121,13 @@ internal fun SupportCard(modifier: Modifier = Modifier) {
                 }
             },
             confirmButton = {
-                OutlinedButton(onClick = {
+                TextButton(onClick = {
                     showWidget = false
                     openKofiPage(ctx)
                 }) { Text(stringResource(R.string.more_support_page)) }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showWidget = false }) {
+                TextButton(onClick = { showWidget = false }) {
                     Text(stringResource(R.string.more_support_close))
                 }
             },

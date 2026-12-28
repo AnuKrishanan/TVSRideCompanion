@@ -1,6 +1,5 @@
 package dev.tvsopen.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,10 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.tvsopen.R
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.protocol.VehicleModel
 import dev.tvsopen.session.ConnectionSnapshot
+import dev.tvsopen.ui.components.LargeTitleScreen
 import dev.tvsopen.ui.more.aboutSection
 import dev.tvsopen.ui.more.alertsSection
 import dev.tvsopen.ui.more.appearanceSection
@@ -31,7 +33,7 @@ import dev.tvsopen.ui.more.testingSection
  * in docs/PROTOCOL.md and docs/NAVIGATION.md, not in the app.
  *
  * Each section lives in `ui/more/` and adds its own header and cards as
- * separate list items, so the list's item spacing applies between them.
+ * list items; related settings share one `CardGroup`.
  */
 @Composable
 fun MoreScreen(
@@ -57,37 +59,38 @@ fun MoreScreen(
     // multiplied SharedPreferences reads on a screen that is already long.
     val ctx = LocalContext.current
     val prefs = remember { RidePrefs.load(ctx) }
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        keepAliveSection(prefs)
-        appearanceSection(riderName = riderName, onRiderNameChange = onRiderNameChange)
-        ridesSection()
-        dataExportSection()
-        connectionSection(
-            prefs = prefs,
-            connection = connection,
-            autoConnect = autoConnect,
-            onAutoConnectChange = onAutoConnectChange,
-            onScan = onScan,
-            onDisconnect = onDisconnect,
-        )
-        permissionsSection(
-            prefs = prefs,
-            notificationAccessGranted = notificationAccessGranted,
-            onOpenNotificationAccess = onOpenNotificationAccess,
-        )
-        testingSection(
-            prefs = prefs,
-            vehicleModel = vehicleModel,
-            keepScreenOn = keepScreenOn,
-            onKeepScreenOnChange = onKeepScreenOnChange,
-        )
-        alertsSection(prefs = prefs, onRequestCallerIdPermissions = onRequestCallerIdPermissions)
-        supportSection()
-        aboutSection(onExit = onExit, onOpenIntro = onOpenIntro)
-        item { Spacer(Modifier.height(8.dp)) }
+    LargeTitleScreen(stringResource(R.string.more_title), modifier) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        ) {
+            keepAliveSection(prefs)
+            appearanceSection(riderName = riderName, onRiderNameChange = onRiderNameChange)
+            ridesSection()
+            dataExportSection()
+            connectionSection(
+                prefs = prefs,
+                connection = connection,
+                autoConnect = autoConnect,
+                onAutoConnectChange = onAutoConnectChange,
+                onScan = onScan,
+                onDisconnect = onDisconnect,
+            )
+            permissionsSection(
+                prefs = prefs,
+                notificationAccessGranted = notificationAccessGranted,
+                onOpenNotificationAccess = onOpenNotificationAccess,
+            )
+            testingSection(
+                prefs = prefs,
+                vehicleModel = vehicleModel,
+                keepScreenOn = keepScreenOn,
+                onKeepScreenOnChange = onKeepScreenOnChange,
+            )
+            alertsSection(prefs = prefs, onRequestCallerIdPermissions = onRequestCallerIdPermissions)
+            supportSection()
+            aboutSection(onExit = onExit, onOpenIntro = onOpenIntro)
+            item { Spacer(Modifier.height(24.dp)) }
+        }
     }
 }

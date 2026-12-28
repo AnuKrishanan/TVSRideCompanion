@@ -1,28 +1,26 @@
 package dev.tvsopen.ui.more
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.R
 import dev.tvsopen.session.Ride
 import dev.tvsopen.session.Session
 import dev.tvsopen.ui.SectionLabel
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.SettingsInfo
+import dev.tvsopen.ui.components.SettingsRow
+import dev.tvsopen.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -50,60 +48,51 @@ internal fun RidesCard(
     // SimpleDateFormat is not cheap and is not thread-safe to share; one
     // remembered instance per card, not one per row on every recomposition.
     val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(
+    CardGroup(modifier) {
+        card {
+            SettingsInfo(
+                title = stringResource(
                     R.string.more_rides_summary,
                     totalRides,
                     String.format(Locale.US, "%.1f", totalDistanceKm),
                 ),
-                style = MaterialTheme.typography.titleSmall,
+                body = stringResource(R.string.more_rides_body),
+                icon = Icons.Filled.Route,
             )
-            Text(
-                stringResource(R.string.more_rides_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (rides.isEmpty()) {
+        }
+        if (rides.isEmpty()) {
+            card {
                 Text(
                     stringResource(R.string.more_rides_empty),
+                    Modifier.padding(CardPadding),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            } else {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                rides.take(5).forEach { ride ->
-                    val whenText = formatter.format(Date(ride.startedAt))
-                    val dist = stringResource(
-                        R.string.more_ride_distance,
-                        String.format(Locale.US, "%.1f", ride.distanceKm),
-                    )
-                    val dur = if (ride.inProgress) {
-                        stringResource(R.string.more_ride_in_progress, ride.durationMinutes())
-                    } else {
-                        stringResource(R.string.more_ride_minutes, ride.durationMinutes())
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                whenText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                dur,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(dist, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
             }
         }
+        rides.take(MAX_RIDES).forEach { ride ->
+            card { RideRow(ride, formatter.format(Date(ride.startedAt))) }
+        }
+    }
+}
+
+/** How many recent rides are listed. */
+private const val MAX_RIDES = 5
+
+@Composable
+private fun RideRow(ride: Ride, whenText: String) {
+    SettingsRow(
+        title = whenText,
+        subtitle = stringResource(
+            if (ride.inProgress) R.string.more_ride_in_progress else R.string.more_ride_minutes,
+            ride.durationMinutes(),
+        ),
+    ) {
+        Text(
+            stringResource(
+                R.string.more_ride_distance,
+                String.format(Locale.US, "%.1f", ride.distanceKm),
+            ),
+            style = MaterialTheme.typography.titleMedium.tabular(),
+        )
     }
 }
