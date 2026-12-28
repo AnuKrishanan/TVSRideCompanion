@@ -174,7 +174,7 @@ private fun ExternalDestinationEffect(
 /** Start and Stop are the main actions on the map, so they are wider than a plain button. */
 private val PrimaryActionPadding = PaddingValues(horizontal = 28.dp)
 
-/** Lifts Start and Stop above the scale bar and the remaining/ETA pill, which would cover them. */
+/** Lifts Start, Stop and the button rail above the scale bar and the remaining/ETA pill, which would cover them. */
 private val PrimaryActionLift = 72.dp
 
 /**
@@ -1007,7 +1007,8 @@ fun MapNavScreen(
 
         // Right edge: zoom + recenter rail, thumb-reachable mid-map.
         Column(
-            Modifier.align(Alignment.CenterEnd).padding(8.dp),
+            // Low enough to stay clear of the turn card, which grows from the top.
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = PrimaryActionLift),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.End,
         ) {
