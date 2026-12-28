@@ -80,7 +80,10 @@ jobs:
           git checkout origin/merge-pr47-resolution -- app/src/test/java/dev/tvsopen/ui/screenshot/TallScreensScreenshotTest.kt
           git checkout origin/merge-pr47-resolution -- design/icon.svg
           git checkout origin/merge-pr47-resolution -- research/SOURCES.md
-          git rm -f --ignore-unmatch app/src/main/res/drawable/ic_launcher_monochrome.xml app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml design/tokens.json
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/session/FillState.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/session/RideStats.kt
+          git checkout origin/merge-pr47-resolution -- app/src/main/java/dev/tvsopen/protocol/NtorqDriver.kt
+          git rm -f --ignore-unmatch app/src/main/res/drawable/ic_launcher_monochrome.xml app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml design/tokens.json app/src/main/java/dev/tvsopen/session/FullTankEconomy.kt
           git checkout HEAD -- app/src/test/screenshots/
           git add -A
           if git diff --name-only --diff-filter=U | grep .; then
@@ -127,8 +130,28 @@ jobs:
           cp "$base.logLight.png" docs/screenshots/log.png
           cp "$base.moreLight.png" docs/screenshots/more.png
 
-      - name: Verify end to end
-        run: ./gradlew :app:detekt :app:lintDebug :app:verifyRoborazziDebug :app:assembleDebug --stacktrace
+      - name: Verify detekt
+        run: ./gradlew :app:detekt --stacktrace
+
+      - name: Verify lint
+        run: ./gradlew :app:lintDebug --stacktrace
+
+      - name: Verify tests and screenshots
+        run: ./gradlew :app:verifyRoborazziDebug --stacktrace
+
+      - name: Verify assemble
+        run: ./gradlew :app:assembleDebug --stacktrace
+
+      - name: Upload reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            app/build/outputs/roborazzi/
+          if-no-files-found: ignore
 
       - name: Commit merge and clean up
         run: |
