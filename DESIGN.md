@@ -35,6 +35,8 @@ no colour or radius of their own.
 
 ## Layout
 
+- **Font:** Figtree everywhere, set once in `AppFont.kt`. Raw log lines stay in
+  the system monospace so hex columns align.
 - **Groups:** related settings are cards 2 dp apart, with large outer corners
   and small inner ones (`CardGroup`).
 - **Section headings** are sentence case, in `primary`, and carry their own
@@ -48,7 +50,7 @@ no colour or radius of their own.
 
 - Use TVS racing red and black as a brand palette, or any TVS or Jupiter logo,
   mark or wordmark. This project is unaffiliated and must not look endorsed.
-- Bundle or download fonts. The system face is used throughout.
+- Download fonts, or bundle a second one. The font is Figtree (see Layout).
 
 ## Changing the look
 

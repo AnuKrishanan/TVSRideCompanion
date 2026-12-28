@@ -49,8 +49,8 @@ private val AppShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
-/** The Material 3 scale with heavier display, headline and title weights. */
-private val AppTypography = Typography().run {
+/** The Material 3 scale in the app's font, with heavier display, headline and title weights. */
+private val AppTypography = Typography().inAppFont().run {
     copy(
         displaySmall = displaySmall.copy(fontWeight = FontWeight.SemiBold),
         headlineLarge = headlineLarge.copy(fontWeight = FontWeight.SemiBold),
