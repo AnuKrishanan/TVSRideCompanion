@@ -8,14 +8,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Section headers -->
-    <string name="more_section_keep_alive">KEEP THE CONNECTION ALIVE</string>
-    <string name="more_section_appearance">APPEARANCE</string>
-    <string name="more_section_rides">RIDES</string>
-    <string name="more_section_your_data">YOUR DATA</string>
-    <string name="more_section_connection">CONNECTION</string>
-    <string name="more_section_permissions">PERMISSIONS</string>
-    <string name="more_section_testing">TESTING</string>
-    <string name="more_section_alerts">ALERTS</string>
+    <string name="more_title">More</string>
+    <string name="more_section_keep_alive">Keep the connection alive</string>
+    <string name="more_section_appearance">Appearance</string>
+    <string name="more_section_rides">Rides</string>
+    <string name="more_section_your_data">Your data</string>
+    <string name="more_section_connection">Connection</string>
+    <string name="more_section_permissions">Permissions</string>
+    <string name="more_section_testing">Testing</string>
+    <string name="more_section_alerts">Alerts</string>
 
     <!-- Battery optimisation -->
     <string name="more_doze_exempt">Battery optimisation: exempt</string>

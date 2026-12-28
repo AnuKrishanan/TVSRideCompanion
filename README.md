@@ -450,7 +450,8 @@ What each contributed:
 
 ## Licence
 
-Non-commercial. See [LICENSE](LICENSE).
+Non-commercial. See [LICENSE](LICENSE). The bundled Figtree font is separate,
+under the [SIL Open Font License 1.1](app/src/main/assets/licenses/Figtree-OFL.txt).
 
 The protocol documentation in `docs/` reuses prose and the maneuver byte table
 from `overclock98/JupiterRideCompanion` (CC BY-NC 4.0) under attribution, on

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.KeyboardActions
@@ -15,11 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +38,9 @@ import dev.tvsopen.session.ConnectionSnapshot
 import dev.tvsopen.transport.label
 import dev.tvsopen.ui.SectionLabel
 import dev.tvsopen.ui.SettingSwitchRow
+import dev.tvsopen.ui.components.ButtonContent
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.CardPadding
 
 /** Current link, scan/disconnect, presence-based auto-connect, and link cadences. */
 @Suppress("LongParameterList") // one documented input per section control
@@ -79,55 +78,77 @@ internal fun ConnectionCard(
     val navTickMs by prefs.navTickMsFlow.collectAsStateWithLifecycle()
     val keepaliveMs by prefs.keepaliveMsFlow.collectAsStateWithLifecycle()
     val callerRepeatMs by prefs.callerRepeatMsFlow.collectAsStateWithLifecycle()
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(connection.model.displayName, style = MaterialTheme.typography.titleMedium)
-            // .label, not the enum name: this printed "CONNECTING".
-            Text(stringResource(R.string.more_connection_state, connection.state.label))
-            connection.address?.let { Text(stringResource(R.string.more_connection_mac, it)) }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onScan, modifier = Modifier.weight(1f)) {
-                    // Decorative: the button's own text names the action.
-                    Icon(Icons.Filled.Bluetooth, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.more_connection_scan))
-                }
-                OutlinedButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.more_connection_disconnect))
-                }
-            }
-            HorizontalDivider()
+    CardGroup(modifier) {
+        card { LinkSummary(connection, onScan, onDisconnect) }
+        card {
             SettingSwitchRow(
                 title = stringResource(R.string.more_auto_connect_title),
                 subtitle = stringResource(R.string.more_auto_connect_body),
                 checked = autoConnect,
                 onCheckedChange = onAutoConnectChange,
             )
-            HorizontalDivider()
+        }
+        card {
             CadencePicker(
                 title = stringResource(R.string.more_nav_refresh_title),
                 body = stringResource(R.string.more_nav_refresh_body),
                 selectedMs = navTickMs,
                 onSelect = { prefs.navTickMs = it },
             )
+        }
+        card {
             CadencePicker(
                 title = stringResource(R.string.more_keepalive_title),
                 body = stringResource(R.string.more_keepalive_body),
                 selectedMs = keepaliveMs,
                 onSelect = { prefs.keepaliveMs = it },
             )
+        }
+        card {
             CadencePicker(
                 title = stringResource(R.string.more_caller_repeat_title),
                 body = stringResource(R.string.more_caller_repeat_body),
                 selectedMs = callerRepeatMs,
                 onSelect = { prefs.callerRepeatMs = it },
             )
-            OutlinedButton(
+        }
+        card {
+            FilledTonalButton(
                 onClick = { prefs.restoreCadenceDefaults() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(CardPadding),
             ) {
                 Text(stringResource(R.string.more_cadence_restore))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkSummary(
+    connection: ConnectionSnapshot,
+    onScan: () -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(connection.model.displayName, style = MaterialTheme.typography.titleMedium)
+        // .label, not the enum name: this printed "CONNECTING".
+        Text(
+            stringResource(R.string.more_connection_state, connection.state.label),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        connection.address?.let {
+            Text(
+                stringResource(R.string.more_connection_mac, it),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onScan, modifier = Modifier.weight(1f)) {
+                ButtonContent(Icons.Filled.Bluetooth, stringResource(R.string.more_connection_scan))
+            }
+            FilledTonalButton(onClick = onDisconnect, modifier = Modifier.weight(1f)) {
+                Text(stringResource(R.string.more_connection_disconnect))
             }
         }
     }
@@ -151,11 +172,11 @@ private fun CadencePicker(
     fun commit() {
         CadencePolicy.parseMsInput(text)?.let(onSelect)
     }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+    Column(Modifier.padding(CardPadding), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
         Text(
             body,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(

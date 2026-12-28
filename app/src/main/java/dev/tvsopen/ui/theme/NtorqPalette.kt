@@ -28,7 +28,9 @@ enum class NtorqEdition(val label: String) {
 
 /**
  * Complete catalog of TVS Ntorq colour combinations (2018–2026) plus the
- * app's neutral Classic Blue default.
+ * app's neutral Classic Blue default and the Material You [WALLPAPER]
+ * option, whose seed hues below are only its swatch and pre-Android-12
+ * fallback; on Android 12+ its colours come from the rider's wallpaper.
  *
  * Each entry pairs the scooter's dominant body hue ([primaryHex]) with its
  * signature decal, wheel, or secondary trim hue ([accentHex]) so the Material 3
@@ -58,8 +60,9 @@ enum class NtorqPalette(
     val accentHex: Long,
     val releaseYear: Int,
 ) {
-    // App default
+    // App defaults
     CLASSIC_BLUE("Classic Blue", NtorqEdition.DEFAULT, 0xFF0052FF, 0xFF3B82F6, 2024),
+    WALLPAPER("Wallpaper", NtorqEdition.DEFAULT, 0xFF0052FF, 0xFF75546F, 2026),
 
     // Standard / Disc (2018–2026)
     MATTE_YELLOW("Matte Yellow", NtorqEdition.STANDARD, 0xFFEAB308, 0xFF1C1917, 2018),
@@ -200,6 +203,8 @@ private fun buildLightScheme(seedPrimary: Color, seedAccent: Color): ColorScheme
         onSurface = LIGHT_INK,
         surfaceVariant = lerp(LIGHT_SURFACE_BASE, primary, 0.06f),
         onSurfaceVariant = LIGHT_MUTED,
+        surfaceBright = Color.White,
+        surfaceDim = lerp(LIGHT_SURFACE_BASE, primary, 0.10f),
         surfaceContainerLowest = Color.White,
         surfaceContainerLow = lerp(LIGHT_SURFACE_BASE, primary, 0.03f),
         surfaceContainer = lerp(LIGHT_SURFACE_BASE, primary, 0.06f),
@@ -285,6 +290,8 @@ private fun buildDarkScheme(seedPrimary: Color, seedAccent: Color, deepBlack: Bo
         onSurface = DARK_INK,
         surfaceVariant = surfaces.mid,
         onSurfaceVariant = DARK_MUTED,
+        surfaceBright = surfaces.high,
+        surfaceDim = surfaces.background,
         surfaceContainerLowest = surfaces.lowest,
         surfaceContainerLow = surfaces.low,
         surfaceContainer = surfaces.mid,

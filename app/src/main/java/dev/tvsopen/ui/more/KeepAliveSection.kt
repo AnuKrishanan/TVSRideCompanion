@@ -5,17 +5,11 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,16 +17,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.R
 import dev.tvsopen.prefs.RidePrefs
 import dev.tvsopen.ui.SectionLabel
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.SettingsInfo
+import dev.tvsopen.ui.components.SettingsRow
 import dev.tvsopen.ui.theme.AppSwitch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,56 +63,53 @@ internal fun DozeCard(prefs: RidePrefs, modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
 
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                if (exempt) stringResource(R.string.more_doze_exempt)
+    CardGroup(modifier) {
+        card {
+            SettingsInfo(
+                title = if (exempt) stringResource(R.string.more_doze_exempt)
                 else stringResource(R.string.more_doze_not_exempt),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.more_doze_body),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Spacer(Modifier.height(12.dp))
-            if (!exempt) {
-                OutlinedButton(onClick = {
-                    runCatching {
-                        ctx.startActivity(
-                            Intent(
-                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                Uri.parse("package:${ctx.packageName}"),
-                            ),
-                        )
-                    }.onFailure {
-                        runCatching {
-                            ctx.startActivity(
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                            )
-                        }.onFailure {
-                            Toast.makeText(ctx, "Couldn't open battery settings", Toast.LENGTH_SHORT)
-                                .show()
-                        }
+                body = stringResource(R.string.more_doze_body),
+                icon = Icons.Filled.BatteryChargingFull,
+                actions = if (exempt) null else {
+                    {
+                        FilledTonalButton(onClick = {
+                            runCatching {
+                                ctx.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        Uri.parse("package:${ctx.packageName}"),
+                                    ),
+                                )
+                            }.onFailure {
+                                runCatching {
+                                    ctx.startActivity(
+                                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                                    )
+                                }.onFailure {
+                                    Toast.makeText(ctx, "Couldn't open battery settings", Toast.LENGTH_SHORT)
+                                        .show()
+                                }
+                            }
+                            // Re-read after the settings round-trip.
+                            scope.launch {
+                                delay(1500)
+                                exempt = isDozeExempt(ctx)
+                            }
+                        }) { Text(stringResource(R.string.more_doze_open_settings)) }
                     }
-                    // Re-read after the settings round-trip.
-                    scope.launch {
-                        delay(1500)
-                        exempt = isDozeExempt(ctx)
-                    }
-                }) { Text(stringResource(R.string.more_doze_open_settings)) }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val resumeOnBoot by prefs.resumeOnBootFlow.collectAsStateWithLifecycle()
+                },
+            )
+        }
+        card {
+            val resumeOnBoot by prefs.resumeOnBootFlow.collectAsStateWithLifecycle()
+            SettingsRow(
+                title = stringResource(R.string.more_resume_on_boot),
+                subtitle = null,
+                icon = Icons.Filled.RestartAlt,
+            ) {
                 AppSwitch(
                     checked = resumeOnBoot,
                     onCheckedChange = { prefs.updateResumeOnBoot(it) },
-                )
-                Spacer(Modifier.size(12.dp))
-                Text(
-                    stringResource(R.string.more_resume_on_boot),
-                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

@@ -4,20 +4,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.tvsopen.R
+import dev.tvsopen.ui.components.SettingsInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -44,7 +43,7 @@ private data class InstalledApp(val label: String, val packageName: String)
  * read once and written back on every add or remove.
  */
 @Composable
-internal fun ExtraPackageCard(
+internal fun ExtraPackageRow(
     title: String,
     description: String,
     hints: List<String>,
@@ -53,7 +52,7 @@ internal fun ExtraPackageCard(
     modifier: Modifier = Modifier,
 ) {
     var packages by remember { mutableStateOf(load()) }
-    PackageSummaryCard(
+    PackageSummary(
         title = title,
         description = description,
         packages = packages,
@@ -66,7 +65,7 @@ internal fun ExtraPackageCard(
 
 /** Compact entry point; the heavy picker only opens on demand. */
 @Composable
-private fun PackageSummaryCard(
+private fun PackageSummary(
     title: String,
     description: String,
     packages: Set<String>,
@@ -77,18 +76,14 @@ private fun PackageSummaryCard(
 ) {
     var open by remember { mutableStateOf(false) }
 
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                if (packages.isEmpty()) description
-                else stringResource(R.string.more_extra_added_list, packages.joinToString(", ")),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = { open = true }) {
-                Text(stringResource(R.string.more_extra_manage))
-            }
+    SettingsInfo(
+        title = title,
+        body = if (packages.isEmpty()) description
+        else stringResource(R.string.more_extra_added_list, packages.joinToString(", ")),
+        modifier = modifier,
+    ) {
+        FilledTonalButton(onClick = { open = true }) {
+            Text(stringResource(R.string.more_extra_manage))
         }
     }
 
@@ -195,7 +190,7 @@ private fun PackagePickerDialog(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            OutlinedButton(onClick = { onRemove(pkg) }) {
+                            TextButton(onClick = { onRemove(pkg) }) {
                                 Text(stringResource(R.string.more_picker_remove))
                             }
                         }
@@ -225,7 +220,7 @@ private fun PackagePickerDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                OutlinedButton(onClick = { onAdd(app.packageName) }) {
+                                FilledTonalButton(onClick = { onAdd(app.packageName) }) {
                                     Text(stringResource(R.string.more_picker_add))
                                 }
                             }
@@ -283,7 +278,7 @@ private fun PackagePickerDialog(
             }
         },
         confirmButton = {
-            OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.more_picker_done)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.more_picker_done)) }
         },
     )
 }

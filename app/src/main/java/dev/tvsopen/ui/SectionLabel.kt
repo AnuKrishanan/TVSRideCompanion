@@ -1,22 +1,22 @@
 package dev.tvsopen.ui
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 
 /**
- * Expressive eyebrow section label: uppercase tracked label tinted with the
- * active Ntorq colourway's primary tone.
+ * Heading above a group of cards, inset to line up with the text inside them.
+ * It carries its own spacing, so callers add none.
  */
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
+        text,
+        style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier,
+        modifier = modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp),
     )
 }

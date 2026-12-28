@@ -7,21 +7,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,16 +29,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.log.Level
 import dev.tvsopen.log.Log
 import dev.tvsopen.log.LogRecord
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.IconBadge
+import dev.tvsopen.ui.components.TonalCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -128,13 +131,13 @@ fun LogScreen(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxSize()) {
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        ) {
-            Column(Modifier.padding(12.dp)) {
+        Text(
+            "Log",
+            Modifier.padding(start = 16.dp, top = 28.dp, bottom = 16.dp),
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        TonalCard(Modifier.padding(horizontal = 16.dp)) {
+            Column(Modifier.padding(CardPadding)) {
                 LogSummary(shown = visible.size, minLevel = minLevel)
                 Row(
                     Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -144,16 +147,16 @@ fun LogScreen(modifier: Modifier = Modifier) {
                         FilterChip(
                             selected = minLevel == lvl,
                             onClick = { minLevel = lvl },
-                            label = { Text(lvl.name, fontSize = 11.sp) },
+                            label = { Text(lvl.name, style = MaterialTheme.typography.labelSmall) },
                         )
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = { autoScroll = !autoScroll }) {
                         Text(if (autoScroll) "Follow: on" else "Follow: off")
                     }
                     TextButton(onClick = { Log.clear() }) { Text("Clear") }
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         if (!Log.hasLogFile()) {
                             Toast.makeText(ctx, "No log file yet", Toast.LENGTH_SHORT).show()
                         } else {
@@ -163,22 +166,24 @@ fun LogScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-
-        HorizontalDivider()
+        Spacer(Modifier.height(12.dp))
 
         if (visible.isEmpty()) {
             Column(
                 Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.AutoMirrored.Filled.Article, contentDescription = null)
+                IconBadge(Icons.AutoMirrored.Filled.Article)
                 Text(
                     "No records yet. Connect to a scooter, or check the filter level.",
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
             }
         } else {
-            LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 10.dp)) {
+            LazyColumn(state = listState, contentPadding = PaddingValues(horizontal = 16.dp)) {
                 // Ids are monotonic and survive the capped snapshot falling off
                 // the head, so rows keep their identity while frames arrive.
                 items(visible, key = { it.id }) { r -> LogRow(r) }

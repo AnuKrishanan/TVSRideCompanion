@@ -13,6 +13,10 @@ import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -59,11 +63,11 @@ import dev.tvsopen.ui.theme.TVSRideTheme
 import dev.tvsopen.ui.theme.ThemePrefs
 
 /** Bottom-bar destinations, in bar order. Back returns to the first. */
-enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Filled.Home),
-    MORE("More", Icons.Filled.MoreHoriz),
-    OVERVIEW("Overview", Icons.Filled.Speed),
-    LOG("Log", Icons.AutoMirrored.Filled.Article),
+enum class Tab(val label: String, val selectedIcon: ImageVector, val icon: ImageVector) {
+    HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
+    MORE("More", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz),
+    OVERVIEW("Overview", Icons.Filled.Speed, Icons.Outlined.Speed),
+    LOG("Log", Icons.AutoMirrored.Filled.Article, Icons.AutoMirrored.Outlined.Article),
 }
 
 /** Saved by name, so a reordering of [Tab] cannot restore the wrong destination. */
@@ -195,7 +199,12 @@ internal fun AppRoot(
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { tab = item },
-                                icon = { Icon(item.icon, contentDescription = item.label) },
+                                icon = {
+                                    Icon(
+                                        if (selected) item.selectedIcon else item.icon,
+                                        contentDescription = item.label,
+                                    )
+                                },
                                 label = {
                                     Text(
                                         item.label,

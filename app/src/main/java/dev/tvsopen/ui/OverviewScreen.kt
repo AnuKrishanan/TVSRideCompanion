@@ -1,6 +1,5 @@
 package dev.tvsopen.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -26,22 +24,21 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.tvsopen.session.Telemetry
 import dev.tvsopen.session.Session
-import dev.tvsopen.ui.theme.LocalTilePalette
-import dev.tvsopen.ui.theme.NumberStyle
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.HeroStat
+import dev.tvsopen.ui.components.LargeTitleScreen
+import dev.tvsopen.ui.components.StatTile
+import dev.tvsopen.ui.components.TonalCard
 import java.util.Locale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,167 +75,180 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
     // frame, so a root collection recomposed the nav bar, Home and Log as well.
     // This screen is the only one showing these values.
     val telemetry by Session.telemetry.collectAsStateWithLifecycle()
+    LargeTitleScreen("Vehicle Overview", modifier) { Readings(telemetry) }
+}
+
+@Composable
+private fun Readings(telemetry: Telemetry) {
     Column(
-        modifier
+        Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp),
     ) {
-        Spacer(Modifier.height(18.dp))
-        Text("Vehicle Overview", style = MaterialTheme.typography.headlineLarge)
         Text(
             "Live from the instrument cluster",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // The three headline figures, as the official app shows them flanking
-        // the cluster graphic.
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigStat(
-                Modifier.weight(1f),
-                Icons.Filled.Speed,
-                telemetry.topSpeedKmh?.toString() ?: "—",
-                "km/h",
-                "Top Speed",
-                LocalTilePalette.current.largeLeft,
-            )
-            BigStat(
-                Modifier.weight(1f),
-                Icons.Filled.Bolt,
-                telemetry.engineRpm?.toString() ?: "—",
-                "rpm",
-                // Not "Top RPM": this is the current engine speed from 0x10
-                // bytes 17-18. Only the speed tile is a top-speed field, and
-                // that is because the cluster sends one, not because we
-                // compute it.
-                "Engine RPM",
-                LocalTilePalette.current.largeRight,
-            )
-        }
+        Headline(telemetry)
 
-        Spacer(Modifier.height(12.dp))
-        BigStat(
-            Modifier.fillMaxWidth(),
-            Icons.Filled.Timer,
-            (telemetry.bestRun60Sec ?: telemetry.timeTo60Sec)
-                ?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
-            "sec",
-            "Best 0–60",
-            LocalTilePalette.current.neutral,
-        )
-
-        androidx.compose.material3.TextButton(onClick = { Session.resetBest60() }) {
-            Text("Reset app's best 0–60")
-        }
-
-        Spacer(Modifier.height(20.dp))
-        SectionLabel("Fuel", LabelGap)
+        SectionLabel("Fuel")
         FuelGauge(telemetry.fuelBars)
         AlertNotices()
 
-        Spacer(Modifier.height(20.dp))
-        SectionLabel("Mileage (full tank)", LabelGap)
-        FullTankCard(telemetry.odometerKm)
+        SectionLabel("Mileage (full tank)")
+        TonalCard {
+            Box(Modifier.padding(CardPadding)) {
+                FullTankCard(telemetry.odometerKm)
+            }
+        }
 
-        Spacer(Modifier.height(20.dp))
-        SectionLabel("Distance Travelled", LabelGap)
-
+        SectionLabel("Distance Travelled")
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DistanceStat(
-                Modifier.weight(1f),
+            StatTile(
                 Icons.Filled.Route,
                 telemetry.odometerKm?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
                 "Total distance",
-            )
-            DistanceStat(
                 Modifier.weight(1f),
+            )
+            StatTile(
                 Icons.Filled.Route,
                 telemetry.connectedDistanceKm()
                     ?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
                 "This connection",
+                Modifier.weight(1f),
             )
         }
 
-        Spacer(Modifier.height(20.dp))
-        SectionLabel("Cluster telemetry", LabelGap)
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.BatteryChargingFull,
-                telemetry.batteryVoltage?.let { String.format(java.util.Locale.US, "%.1f", it / 10.0) } ?: "—",
-                "Battery (V)",
-            )
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.Thermostat,
-                telemetry.engineTempC?.toString() ?: "—",
-                "Coolant (°C)",
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.LocalGasStation,
-                telemetry.distanceToEmptyKm?.takeIf { it > 0 }?.toString() ?: "—",
-                "Range (km)",
-            )
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.Build,
-                when (telemetry.serviceDue) {
-                    true -> "Due"
-                    false -> "OK"
-                    null -> "—"
-                },
-                "Service",
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.Warning,
-                when (telemetry.milOn) {
-                    true -> telemetry.milBlinkCode?.takeIf { it > 0 }?.let { "On ($it)" } ?: "On"
-                    false -> "Off"
-                    null -> "—"
-                },
-                "Check engine",
-            )
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.Speed,
-                telemetry.avgEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
-                "Avg economy",
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.Speed,
-                telemetry.instantEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
-                "Instant economy",
-            )
-            DistanceStat(
-                Modifier.weight(1f),
-                Icons.Filled.Build,
-                telemetry.softwareVersion ?: "—",
-                "Firmware",
-            )
+        SectionLabel("Cluster telemetry")
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            EngineTiles(telemetry)
+            StatusTiles(telemetry)
         }
 
         Spacer(Modifier.height(28.dp))
     }
 }
 
-/** Gap below each [SectionLabel] on this screen. */
-private val LabelGap = Modifier.padding(bottom = 10.dp)
+/** Top speed, engine speed and best 0–60. */
+@Composable
+private fun Headline(telemetry: Telemetry) {
+    // The three headline figures, as the official app shows them flanking
+    // the cluster graphic.
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HeroStat(
+            Icons.Filled.Speed,
+            telemetry.topSpeedKmh?.toString() ?: "—",
+            "km/h",
+            "Top Speed",
+            MaterialTheme.colorScheme.primaryContainer,
+            Modifier.weight(1f),
+        )
+        HeroStat(
+            Icons.Filled.Bolt,
+            telemetry.engineRpm?.toString() ?: "—",
+            "rpm",
+            // Not "Top RPM": this is the current engine speed from 0x10
+            // bytes 17-18. Only the speed tile is a top-speed field, and
+            // that is because the cluster sends one, not because we
+            // compute it.
+            "Engine RPM",
+            MaterialTheme.colorScheme.secondaryContainer,
+            Modifier.weight(1f),
+        )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    HeroStat(
+        Icons.Filled.Timer,
+        (telemetry.bestRun60Sec ?: telemetry.timeTo60Sec)
+            ?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+        "sec",
+        "Best 0–60",
+        MaterialTheme.colorScheme.secondaryContainer,
+    )
+    TextButton(onClick = { Session.resetBest60() }) {
+        Text("Reset app's best 0–60")
+    }
+}
+
+/** Battery, coolant, range and service. */
+@Composable
+private fun EngineTiles(telemetry: Telemetry) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatTile(
+            Icons.Filled.BatteryChargingFull,
+            telemetry.batteryVoltage?.let { String.format(Locale.US, "%.1f", it / 10.0) } ?: "—",
+            "Battery (V)",
+            Modifier.weight(1f),
+        )
+        StatTile(
+            Icons.Filled.Thermostat,
+            telemetry.engineTempC?.toString() ?: "—",
+            "Coolant (°C)",
+            Modifier.weight(1f),
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatTile(
+            Icons.Filled.LocalGasStation,
+            telemetry.distanceToEmptyKm?.takeIf { it > 0 }?.toString() ?: "—",
+            "Range (km)",
+            Modifier.weight(1f),
+        )
+        StatTile(
+            Icons.Filled.Build,
+            when (telemetry.serviceDue) {
+                true -> "Due"
+                false -> "OK"
+                null -> "—"
+            },
+            "Service",
+            Modifier.weight(1f),
+        )
+    }
+}
+
+/** Check-engine lamp, economy and firmware. */
+@Composable
+private fun StatusTiles(telemetry: Telemetry) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatTile(
+            Icons.Filled.Warning,
+            when (telemetry.milOn) {
+                true -> telemetry.milBlinkCode?.takeIf { it > 0 }?.let { "On ($it)" } ?: "On"
+                false -> "Off"
+                null -> "—"
+            },
+            "Check engine",
+            Modifier.weight(1f),
+        )
+        StatTile(
+            Icons.Filled.Speed,
+            telemetry.avgEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
+            "Avg economy",
+            Modifier.weight(1f),
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        StatTile(
+            Icons.Filled.Speed,
+            telemetry.instantEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
+            "Instant economy",
+            Modifier.weight(1f),
+        )
+        StatTile(
+            Icons.Filled.Build,
+            telemetry.softwareVersion ?: "—",
+            "Firmware",
+            Modifier.weight(1f),
+        )
+    }
+}
 
 /** Alerts change rarely; keep their flows out of the telemetry-heavy screen. */
 @Composable
@@ -247,99 +257,13 @@ private fun AlertNotices() {
     val lowFuelAlert by Session.lowFuelAlert.collectAsStateWithLifecycle()
     val notices = listOfNotNull(thermalAlert, lowFuelAlert)
     if (notices.isNotEmpty()) {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            notices.joinToString(" · "),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
-    }
-}
-
-@Composable
-private fun BigStat(
-    modifier: Modifier,
-    icon: ImageVector,
-    value: String,
-    unit: String,
-    label: String,
-    background: Color,
-) {
-    Surface(
-        modifier.height(140.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = background,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(
-            Modifier.padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    value,
-                    style = NumberStyle,
-                    fontSize = 28.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    unit,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(bottom = 5.dp),
-                )
-            }
+        Spacer(Modifier.height(12.dp))
+        TonalCard(color = MaterialTheme.colorScheme.errorContainer) {
             Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DistanceStat(
-    modifier: Modifier,
-    icon: ImageVector,
-    value: String,
-    label: String,
-) {
-    Surface(
-        modifier,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                value,
-                style = NumberStyle,
-                fontSize = 24.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                notices.joinToString(" · "),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(CardPadding),
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -356,12 +280,8 @@ private fun DistanceStat(
 @Composable
 private fun FuelGauge(bars: Int?) {
     val filled = bars ?: 0
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Column(Modifier.padding(16.dp)) {
+    TonalCard {
+        Column(Modifier.padding(20.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -383,13 +303,12 @@ private fun FuelGauge(bars: Int?) {
                         Box(
                             Modifier
                                 .weight(1f)
-                                .height(22.dp)
+                                .height(28.dp)
                                 .background(
                                     if (bars != null && i < filled)
                                         MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.outline
-                                        .copy(alpha = 0.35f),
-                                    RoundedCornerShape(4.dp),
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                    CircleShape,
                                 ),
                         )
                     }

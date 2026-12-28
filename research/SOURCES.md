@@ -306,3 +306,13 @@ are the core of the remaining work:
 
 These are marked `UNVERIFIED` in `docs/PROTOCOL.md` and must be confirmed
 against the user's own scooter — see `docs/CAPTURE.md`.
+
+## Bundled font: Figtree
+
+`app/src/main/res/font/figtree.ttf` is the unmodified `Figtree[wght].ttf` from
+[google/fonts](https://github.com/google/fonts/tree/main/ofl/figtree)
+(upstream: [erikdkennedy/figtree](https://github.com/erikdkennedy/figtree)).
+
+License: **SIL Open Font License 1.1**, shipped in the APK as
+`assets/licenses/Figtree-OFL.txt`. SHA-256:
+`26ad3db9b31ff7dde67a91ff515d022d2f495cd506590699cf264f0bfe6fb714`.

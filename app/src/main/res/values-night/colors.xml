@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Start-up window colour: surfaceContainer of FallbackDarkColors. -->
+    <color name="window_canvas">#1F1F25</color>
+</resources>

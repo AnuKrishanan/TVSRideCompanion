@@ -1,21 +1,17 @@
 package dev.tvsopen.ui
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsBike
@@ -24,10 +20,9 @@ import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import dev.tvsopen.ui.theme.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,12 +32,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,8 +52,14 @@ import dev.tvsopen.session.Session
 import dev.tvsopen.session.Telemetry
 import dev.tvsopen.transport.ConnectionState
 import dev.tvsopen.transport.label
-import dev.tvsopen.ui.theme.LocalTilePalette
-import dev.tvsopen.ui.theme.NumberStyle
+import dev.tvsopen.ui.components.ButtonContent
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.IconBadge
+import dev.tvsopen.ui.components.SettingsRow
+import dev.tvsopen.ui.components.StatusChip
+import dev.tvsopen.ui.components.TonalCard
+import dev.tvsopen.ui.theme.tabular
 import kotlinx.coroutines.delay
 
 /**
@@ -121,11 +120,10 @@ fun HomeScreen(
         HudNavigationSection()
 
         if (shows(HomeCard.SHORTCUTS)) {
-            Spacer(Modifier.height(20.dp))
-            SectionLabel("Your scooter", LabelGap)
+            SectionLabel("Your scooter")
             // Card navigation rather than a value grid, mirroring the official
             // app's dashboard. Values live on the Overview tab.
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CardGap)) {
                 NavCard(Modifier.weight(1f), Icons.Filled.Speed, "Overview", onOpenOverview)
                 NavCard(Modifier.weight(1f), Icons.Filled.Place, "Last parked") {
                     // No fallback destination: Overview has no parked-spot
@@ -143,41 +141,42 @@ fun HomeScreen(
             }
         }
         if (shows(HomeCard.CONNECT)) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(CardGap))
             ConnectCard(connected, connection.state.label, onConnect)
         }
         // BootReceiver reads RidePrefs.rideMode to decide whether to re-attach
         // after a reboot; hiding this card does not change that behaviour.
         if (shows(HomeCard.RIDE_MODE)) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(CardGap))
             RideModeCard(rideMode, onRideModeChange)
         }
 
         if (shows(HomeCard.MIRROR_NAV) || shows(HomeCard.FIND_MY) || shows(HomeCard.PARKED)) {
-            Spacer(Modifier.height(20.dp))
-            SectionLabel("While riding", LabelGap)
-        }
-        if (shows(HomeCard.MIRROR_NAV)) MirrorNavCard(navMirroring, onNavMirrorChange, onStartNavigation, onOpenInAppNav)
-        if (shows(HomeCard.FIND_MY)) {
-            Spacer(Modifier.height(12.dp))
-            FindMyCard(findMyEnabled, onFindMyChange)
-        }
-        if (shows(HomeCard.PARKED)) {
-            Spacer(Modifier.height(12.dp))
-            LastParkedCard(parked) { openParkedLocation(ctx, parked) }
+            SectionLabel("While riding")
+            Column(verticalArrangement = Arrangement.spacedBy(CardGap)) {
+                if (shows(HomeCard.MIRROR_NAV)) {
+                    MirrorNavCard(navMirroring, onNavMirrorChange, onStartNavigation, onOpenInAppNav)
+                }
+                if (shows(HomeCard.FIND_MY)) FindMyCard(findMyEnabled, onFindMyChange)
+                if (shows(HomeCard.PARKED)) {
+                    LastParkedCard(parked) { openParkedLocation(ctx, parked) }
+                }
+            }
         }
 
         // Telemetry freshness is the number that actually tells you whether the
         // link is alive. The frame counter belongs in the Log tab, not here.
         if (shows(HomeCard.LINK)) {
-            Spacer(Modifier.height(20.dp))
-            SectionLabel("Link", LabelGap)
+            SectionLabel("Link")
             LinkCard()
         }
 
         Spacer(Modifier.height(28.dp))
     }
 }
+
+/** Gap between neighbouring cards on this screen. */
+private val CardGap = 12.dp
 
 @Composable
 private fun NavCard(
@@ -186,30 +185,11 @@ private fun NavCard(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.height(104.dp),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        onClick = onClick,
-    ) {
-        Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+    TonalCard(modifier, onClick = onClick) {
+        Column(Modifier.padding(CardPadding)) {
+            IconBadge(icon)
+            Spacer(Modifier.height(20.dp))
+            Text(label, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -223,109 +203,59 @@ private fun NavCard(
  */
 @Composable
 private fun ConnectCard(connected: Boolean, stateLabel: String, onClick: () -> Unit) {
-    // Both named, neither positional: the clickable Surface overload takes
-    // `onClick` first, so a leading positional Modifier binds to it and no
-    // overload matches — which then cascades into "invocations can only happen
-    // from the context of a @Composable function" on the content lambda.
-    Surface(
+    val scheme = MaterialTheme.colorScheme
+    // The one thing to do on this screen while there is no link, so it takes
+    // the accent; once connected it steps back to an ordinary card.
+    val container by animateColorAsState(
+        if (connected) scheme.surfaceBright else scheme.primaryContainer,
+        label = "connect card",
+    )
+    val content by animateColorAsState(
+        if (connected) scheme.onSurface else scheme.onPrimaryContainer,
+        label = "connect card content",
+    )
+    TonalCard(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = LocalTilePalette.current.accent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = container,
+        contentColor = content,
     ) {
         Row(
-            Modifier.padding(16.dp),
+            Modifier.padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                Icons.Filled.Bluetooth,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(14.dp))
+            IconBadge(Icons.Filled.Bluetooth, container = scheme.primary, tint = scheme.onPrimary)
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     if (connected) "Connected" else "Connect",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.titleLarge,
                 )
                 Text(
                     if (connected) "Using Bluetooth" else stateLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
     }
 }
 
-/** Gap below each [SectionLabel] on this screen. */
-private val LabelGap = Modifier.padding(bottom = 10.dp)
-
 @Composable
 private fun Header(connection: ConnectionSnapshot, connected: Boolean) {
-    Row(
-        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("TVSRide", style = MaterialTheme.typography.headlineLarge)
-            Text(
-                connection.model.displayName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Pill(
-            if (connected) "Connected" else connection.state.label,
-            connected,
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 28.dp)) {
+        Text("TVSRide", style = MaterialTheme.typography.displaySmall)
+        Text(
+            connection.model.displayName,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .size(36.dp)
-                .background(
-                    if (connected) LocalTilePalette.current.connected
-                    else MaterialTheme.colorScheme.outline,
-                    CircleShape,
-                ),
+        Spacer(Modifier.height(16.dp))
+        StatusChip(
+            text = if (connected) "Connected" else connection.state.label,
+            connected = connected,
         )
     }
 }
-
-@Composable
-private fun Pill(text: String, on: Boolean) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (on) LocalTilePalette.current.accent
-        else MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Filled.Bluetooth,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-    }
-}
-
-
 
 /**
  * The headline feature, so it sits above the rest of the vehicle cards and
@@ -341,34 +271,37 @@ private fun MirrorNavCard(
     onOpenInAppNav: () -> Unit,
 ) {
     val hud by Session.hud.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxWidth()) {
-        ActionCard(
-            background = LocalTilePalette.current.accent,
-            icon = Icons.Filled.Navigation,
-            title = "Mirror navigation",
-            subtitle = when {
-                !enabled -> "Off — turn-by-turn is not being sent"
-                hud.active -> "Live from ${hud.provider ?: "your maps app"}"
-                else -> "On — waiting for a navigation step"
-            },
-            trailing = { AppSwitch(checked = enabled, onCheckedChange = onChange) },
-        )
-        Spacer(Modifier.height(8.dp))
-        // Start the route in a maps app without leaving the rider to hunt for
-        // it on the home screen. This app stays connected and keeps mirroring
-        // whatever that app posts while it is in the foreground.
-        OutlinedButton(onClick = onStartNavigation, Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Navigation, contentDescription = null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Start navigation")
+    CardGroup {
+        card {
+            SettingsRow(
+                icon = Icons.Filled.Navigation,
+                title = "Mirror navigation",
+                subtitle = when {
+                    !enabled -> "Off — turn-by-turn is not being sent"
+                    hud.active -> "Live from ${hud.provider ?: "your maps app"}"
+                    else -> "On — waiting for a navigation step"
+                },
+            ) { AppSwitch(checked = enabled, onCheckedChange = onChange) }
         }
-        Spacer(Modifier.height(8.dp))
-        // Keyless in-app navigation (OSM/OSRM): generates maneuvers on this
-        // phone and mirrors them exactly like a provider notification.
-        OutlinedButton(onClick = onOpenInAppNav, Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Place, contentDescription = null, Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("In-app navigation (OSM)")
+        card {
+            Column(
+                Modifier.padding(CardPadding),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                // Start the route in a maps app without leaving the rider to
+                // hunt for it on the home screen. This app stays connected and
+                // keeps mirroring whatever that app posts while it is in the
+                // foreground.
+                Button(onClick = onStartNavigation, Modifier.fillMaxWidth()) {
+                    ButtonContent(Icons.Filled.Navigation, "Start navigation")
+                }
+                // Keyless in-app navigation (OSM/OSRM): generates maneuvers on
+                // this phone and mirrors them exactly like a provider
+                // notification.
+                FilledTonalButton(onClick = onOpenInAppNav, Modifier.fillMaxWidth()) {
+                    ButtonContent(Icons.Filled.Place, "In-app navigation (OSM)")
+                }
+            }
         }
     }
 }
@@ -381,7 +314,6 @@ private fun LastParkedCard(parked: ParkedInfo?, onClick: () -> Unit = {}) {
     }
     val clickable = parked?.label?.split(",")?.mapNotNull { it.trim().toDoubleOrNull() }?.size == 2
     ActionCard(
-        background = LocalTilePalette.current.neutral,
         icon = Icons.Filled.Place,
         title = "Last Parked",
         // Never the raw label: it is the parked lat,lon, and Home is the
@@ -432,7 +364,6 @@ private fun openParkedLocation(context: android.content.Context, parked: ParkedI
 @Composable
 private fun FindMyCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
     ActionCard(
-        background = LocalTilePalette.current.accent,
         icon = Icons.Filled.NotificationsActive,
         title = "Find My Scooter",
         subtitle = "Flash lights & sound horn",
@@ -442,58 +373,14 @@ private fun FindMyCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
 
 @Composable
 private fun ActionCard(
-    background: Color,
     icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: (() -> Unit)? = null,
-    trailing: @Composable () -> Unit,
+    trailing: @Composable RowScope.() -> Unit,
 ) {
-    val content: @Composable () -> Unit = {
-        Row(
-            Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(26.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            trailing()
-        }
-    }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            content = content,
-        )
-    } else {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = background,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            content = content,
-        )
+    TonalCard(onClick = onClick) {
+        SettingsRow(title = title, subtitle = subtitle, icon = icon, trailing = trailing)
     }
 }
 
@@ -540,19 +427,13 @@ private fun LinkCard() {
         if (telemetry.lastFrameAt == 0L) null
         else System.currentTimeMillis() - telemetry.lastFrameAt
     }
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            Text(
-                freshnessLabel(age),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    TonalCard {
+        Text(
+            freshnessLabel(age),
+            Modifier.padding(20.dp),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -564,20 +445,18 @@ private fun LinkCard() {
 private fun HudNavigationSection() {
     val hud by Session.hud.collectAsStateWithLifecycle()
     if (hud.active) {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(20.dp))
         NavigationStrip(hud)
     }
 }
 
 @Composable
 private fun NavigationStrip(hud: HudState) {
-    Surface(
-        Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+    TonalCard(
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(20.dp)) {
             // Both fields are skipped when blank rather than defaulted. Google
             // Maps puts the distance in the title, so the title is legitimately
             // empty once that is moved to the distance row — rendering "?"
@@ -586,15 +465,13 @@ private fun NavigationStrip(hud: HudState) {
                 val arrow = dev.tvsopen.nav.NavShortCodes.uiArrow(hud.pictogramId)
                 Text(
                     if (arrow.isNotEmpty()) "$arrow $it" else it,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.headlineSmall,
                 )
             }
             hud.street?.takeIf { it.isNotBlank() }?.let {
                 Text(
                     it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             }
             // -1 is the "no distance in the notification" sentinel, so never
@@ -604,8 +481,7 @@ private fun NavigationStrip(hud: HudState) {
             Text(
                 if (distance >= 0) "$distance m · ${hud.etaMinutes} min"
                 else "${hud.etaMinutes} min to arrival",
-                style = NumberStyle,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                style = MaterialTheme.typography.titleMedium.tabular(),
             )
         }
     }
@@ -631,7 +507,6 @@ internal fun freshnessLabel(ageMs: Long?): String = when {
 @Composable
 private fun RideModeCard(enabled: Boolean, onChange: (Boolean) -> Unit) {
     ActionCard(
-        background = LocalTilePalette.current.neutral,
         icon = Icons.AutoMirrored.Filled.DirectionsBike,
         title = "Ride Mode",
         subtitle = if (enabled) "On \u2014 keeps the app active across a reboot"

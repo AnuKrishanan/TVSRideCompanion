@@ -501,13 +501,19 @@ class NtorqDriver(
     }
 
     override fun decode(raw: ByteArray): DecodedFrame? {
-        val frame = decodeByLayout(raw, framingOnly, layoutFor) ?: return null
-        if (model != VehicleModel.NTORQ || frame.dataId != NtorqFrames.SM1.dataId) return frame
-        // A zero record in 0x10 must not overwrite the one read from 0x16.
-        val empty = frame.fields.filter { (offset, field) ->
-            (field == Field.TOP_SPEED || field == Field.TIME_60KMPH) && frame.values[offset] == 0L
-        }.keys
-        return frame.copy(fields = frame.fields - empty, values = frame.values - empty)
+        val frame = decodeByLayout(raw, framingOnly, layoutFor)
+        return when {
+            frame == null -> null
+            model != VehicleModel.NTORQ || frame.dataId != NtorqFrames.SM1.dataId -> frame
+            else -> {
+                // A zero record in 0x10 must not overwrite the one read from 0x16.
+                val empty = frame.fields.filter { (offset, field) ->
+                    (field == Field.TOP_SPEED || field == Field.TIME_60KMPH) &&
+                        frame.values[offset] == 0L
+                }.keys
+                frame.copy(fields = frame.fields - empty, values = frame.values - empty)
+            }
+        }
     }
 
     /**

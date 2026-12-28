@@ -6,12 +6,10 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,6 +22,8 @@ import dev.tvsopen.R
 import dev.tvsopen.data.DataExport
 import dev.tvsopen.log.Log
 import dev.tvsopen.ui.SectionLabel
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.TonalCard
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,14 +43,17 @@ internal fun DataExportCard(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val subject = stringResource(R.string.more_export_subject)
     val chooserTitle = stringResource(R.string.more_export_chooser)
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    TonalCard(modifier) {
+        Column(
+            Modifier.padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
                 stringResource(R.string.more_export_body),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OutlinedButton(onClick = {
+            FilledTonalButton(onClick = {
                 scope.launch {
                     // Disk write off the main thread; the share sheet after.
                     val file = withContext(Dispatchers.IO) {

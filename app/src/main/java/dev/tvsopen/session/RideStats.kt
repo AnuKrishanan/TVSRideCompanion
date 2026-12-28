@@ -20,7 +20,7 @@ data class RideStats(
     val throttleMs: Long get() = closedMs + moderateMs + hardMs
 
     /** Share of moving time, 0..100, or null before any has been recorded. */
-    fun percent(ms: Long): Int? = if (throttleMs > 0) (ms * 100 / throttleMs).toInt() else null
+    fun percent(ms: Long): Int? = if (throttleMs > 0) (ms * PERCENT / throttleMs).toInt() else null
 
     companion object {
         const val CLOSED_MAX_RAW = 22
@@ -29,6 +29,7 @@ data class RideStats(
         const val MAX_SPEED_KMH = 250
         const val MIN_RUN_RAW = 20
         const val MAX_RUN_RAW = 149
+        const val PERCENT = 100
     }
 }
 

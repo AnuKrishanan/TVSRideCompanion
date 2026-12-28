@@ -3,13 +3,21 @@ package dev.tvsopen.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Typography
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,6 +27,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -27,15 +36,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 
+/**
+ * Connected status dot. Fixed rather than taken from the palette, so "the
+ * link is up" looks the same on every phone. A dot only, never behind text.
+ */
+val ConnectedGreen = Color(0xFF05B169)
+
 private val DefaultLightScheme = buildExpressiveColorScheme(NtorqPalette.CLASSIC_BLUE, SurfaceStyle.LIGHT)
 private val DefaultLightTiles = buildExpressiveTilePalette(DefaultLightScheme)
 
 val LocalTilePalette = staticCompositionLocalOf { DefaultLightTiles }
 
+private val ThumbIconSize = SwitchDefaults.IconSize
+
 /**
  * The single switch used everywhere, styled with Material 3 Expressive tokens
  * so it adapts automatically to Light, Dark, Deep Black, and any selected
- * [NtorqPalette].
+ * [NtorqPalette], with a check mark in the thumb when on so the state does
+ * not rest on colour alone.
  *
  * Pass `onCheckedChange = null` when a parent row is the toggleable target
  * (see `SettingSwitchRow`); the switch is then display-only.
@@ -66,12 +84,17 @@ fun AppSwitch(
             uncheckedThumbColor = scheme.outline,
             uncheckedBorderColor = scheme.outline,
         ),
+        thumbContent = if (checked) {
+            { Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(ThumbIconSize)) }
+        } else {
+            null
+        },
     )
 }
 
 /**
- * Material 3 Expressive typography: stronger display and headline weight
- * contrast paired with crisp tracked eyebrow labels.
+ * Material 3 Expressive typography in the bundled Figtree font: stronger
+ * display and headline weight contrast paired with crisp tracked labels.
  */
 private val AppTypography = Typography(
     displaySmall = TextStyle(
@@ -92,6 +115,11 @@ private val AppTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.2).sp,
     ),
+    headlineSmall = TextStyle(
+        fontSize = 24.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.SemiBold,
+    ),
     titleLarge = TextStyle(
         fontSize = 22.sp,
         lineHeight = 28.sp,
@@ -100,6 +128,12 @@ private val AppTypography = Typography(
     titleMedium = TextStyle(
         fontSize = 16.sp,
         lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.1.sp,
+    ),
+    titleSmall = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.1.sp,
     ),
@@ -122,24 +156,31 @@ private val AppTypography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
-)
-
-/** Generous Material 3 Expressive corner radii across cards, chips, and sheets. */
-private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(32.dp),
-)
+).inAppFont()
 
 /**
- * Tabular numerals for telemetry readouts only, never prose.
+ * Corner scale. Screens use these through `MaterialTheme.shapes`; none of
+ * them declares a radius of its own.
  */
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+/** Tabular numerals for telemetry readouts only, never prose. */
 val NumberStyle = TextStyle(
     fontFamily = FontFamily.Monospace,
     fontWeight = FontWeight.SemiBold,
 )
+
+/**
+ * Equal-width digits, so a live readout does not shuffle sideways as its
+ * value changes. For telemetry figures, never for prose.
+ */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -150,19 +191,36 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 /**
  * Applies the Material 3 Expressive palette for [mode] and [palette].
  *
+ * Colour source, in order:
+ *  - [NtorqPalette.WALLPAPER] is the Material You option: colours come from
+ *    the rider's wallpaper on Android 12 and later, and from the generated
+ *    fallback scheme below that. [dynamicColor] exists for the screenshot
+ *    tests, which pin the fallback.
+ *  - Every other palette is a TVS Ntorq colourway, generated by
+ *    [buildExpressiveColorScheme]; choosing one is never overridden by the
+ *    wallpaper.
+ *
  * [ThemeMode.AUTO] follows the system setting via [darkTheme].
- * [ThemeMode.DEEP_BLACK] renders true `#000000` AMOLED surfaces and system bars.
+ * [ThemeMode.DEEP_BLACK] renders true `#000000` AMOLED surfaces and system
+ * bars, whichever palette is selected.
  */
 @Composable
 fun TVSRideTheme(
     mode: ThemeMode = ThemeMode.AUTO,
     darkTheme: Boolean = isSystemInDarkTheme(),
     palette: NtorqPalette = ThemePrefs.palette,
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val surfaceStyle = resolveSurfaceStyle(mode, darkTheme)
-    val colorScheme = remember(palette, surfaceStyle) {
-        buildExpressiveColorScheme(palette, surfaceStyle)
+    val wallpaperScheme = wallpaperScheme(palette, surfaceStyle, dynamicColor)
+    val colorScheme = remember(palette, surfaceStyle, wallpaperScheme) {
+        val base = wallpaperScheme ?: buildExpressiveColorScheme(palette, surfaceStyle)
+        if (surfaceStyle == SurfaceStyle.DEEP_BLACK) {
+            base.withDeepBlackCanvas()
+        } else {
+            base.withTonalCanvas()
+        }
     }
     val tilePalette = remember(colorScheme) {
         buildExpressiveTilePalette(colorScheme)
@@ -199,3 +257,45 @@ fun TVSRideTheme(
         )
     }
 }
+
+/**
+ * The Material You scheme, or null when a Ntorq colourway is selected (the
+ * expressive generator is the colour source then). Deep Black takes the
+ * dark variant; its canvas is forced to true black by the caller.
+ */
+@Composable
+private fun wallpaperScheme(
+    palette: NtorqPalette,
+    surfaceStyle: SurfaceStyle,
+    dynamicColor: Boolean,
+): ColorScheme? {
+    if (palette != NtorqPalette.WALLPAPER) return null
+    val dark = surfaceStyle != SurfaceStyle.LIGHT
+    val ctx = LocalContext.current
+    return when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> FallbackDarkColors
+        else -> FallbackLightColors
+    }
+}
+
+/**
+ * The window canvas is `surfaceContainer` and cards sit on it in
+ * `surfaceBright`, the pairing the Android settings app uses. Separation is
+ * tonal, so cards need neither borders nor shadows.
+ */
+private fun ColorScheme.withTonalCanvas(): ColorScheme = copy(background = surfaceContainer)
+
+private val DeepBlackContainerLow = Color(0xFF07080B)
+private val DeepBlackContainer = Color(0xFF0D0F14)
+
+/** True `#000000` canvas and lowest surfaces; accents keep their colour. */
+private fun ColorScheme.withDeepBlackCanvas(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = DeepBlackContainerLow,
+    surfaceContainer = DeepBlackContainer,
+)

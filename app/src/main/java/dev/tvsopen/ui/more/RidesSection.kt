@@ -1,14 +1,13 @@
 package dev.tvsopen.ui.more
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,16 +16,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tvsopen.R
 import dev.tvsopen.session.Ride
 import dev.tvsopen.session.Session
 import dev.tvsopen.ui.SectionLabel
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.CardPadding
+import dev.tvsopen.ui.components.SettingsInfo
+import dev.tvsopen.ui.components.SettingsRow
+import dev.tvsopen.ui.theme.tabular
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,79 +58,68 @@ internal fun RidesCard(
     val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
     // Tap a ride to open its breakdown; one open at a time.
     var openRide by rememberSaveable { mutableStateOf<Long?>(null) }
-    Card(modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                stringResource(
+    CardGroup(modifier) {
+        card {
+            SettingsInfo(
+                title = stringResource(
                     R.string.more_rides_summary,
                     totalRides,
                     String.format(Locale.US, "%.1f", totalDistanceKm),
                 ),
-                style = MaterialTheme.typography.titleSmall,
+                body = stringResource(R.string.more_rides_body),
+                icon = Icons.Filled.Route,
             )
-            Text(
-                stringResource(R.string.more_rides_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (rides.isEmpty()) {
+        }
+        if (rides.isEmpty()) {
+            card {
                 Text(
                     stringResource(R.string.more_rides_empty),
+                    Modifier.padding(CardPadding),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            } else {
-                HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                rides.take(5).forEach { ride ->
-                    val whenText = formatter.format(Date(ride.startedAt))
-                    val dist = stringResource(
-                        R.string.more_ride_distance,
-                        String.format(Locale.US, "%.1f", ride.distanceKm),
-                    )
-                    val dur = if (ride.inProgress) {
-                        stringResource(R.string.more_ride_in_progress, ride.durationMinutes())
-                    } else {
-                        stringResource(R.string.more_ride_minutes, ride.durationMinutes())
+            }
+        }
+        rides.take(MAX_RIDES).forEach { ride ->
+            val breakdown = rideBreakdown(ride)
+            val open = openRide == ride.startedAt
+            card(
+                onClick = if (breakdown.isEmpty()) {
+                    null
+                } else {
+                    { openRide = if (open) null else ride.startedAt }
+                },
+            ) {
+                Column {
+                    RideRow(ride, formatter.format(Date(ride.startedAt)))
+                    if (!open && breakdown.isNotEmpty()) {
+                        Text(
+                            "Tap for breakdown",
+                            Modifier.padding(start = CardPadding, bottom = 12.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            openRide = if (openRide == ride.startedAt) null else ride.startedAt
-                        },
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                whenText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                dur,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            if (openRide != ride.startedAt && rideBreakdown(ride).isNotEmpty()) {
-                                Text(
-                                    "Tap for breakdown",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                        Text(dist, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    if (openRide == ride.startedAt) {
-                        rideBreakdown(ride).forEach { (label, value) ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(start = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(value, style = MaterialTheme.typography.bodySmall)
+                    if (open) {
+                        Column(
+                            Modifier.padding(
+                                start = CardPadding,
+                                end = CardPadding,
+                                bottom = 12.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            breakdown.forEach { (label, value) ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(value, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }
@@ -138,13 +129,36 @@ internal fun RidesCard(
     }
 }
 
+/** How many recent rides are listed. */
+private const val MAX_RIDES = 5
+private const val MINUTES_PER_HOUR = 60.0
+
+@Composable
+private fun RideRow(ride: Ride, whenText: String) {
+    SettingsRow(
+        title = whenText,
+        subtitle = stringResource(
+            if (ride.inProgress) R.string.more_ride_in_progress else R.string.more_ride_minutes,
+            ride.durationMinutes(),
+        ),
+    ) {
+        Text(
+            stringResource(
+                R.string.more_ride_distance,
+                String.format(Locale.US, "%.1f", ride.distanceKm),
+            ),
+            style = MaterialTheme.typography.titleMedium.tabular(),
+        )
+    }
+}
+
 /** One label and value per line for the open ride; empty when nothing was recorded. */
 private fun rideBreakdown(ride: Ride): List<Pair<String, String>> {
     val s = ride.stats
     val rows = mutableListOf<Pair<String, String>>()
     val minutes = ride.durationMinutes()
     if (!ride.inProgress && minutes > 0 && ride.distanceKm > 0) {
-        rows += "Average speed" to String.format(Locale.US, "%.0f km/h", ride.distanceKm * 60.0 / minutes)
+        rows += "Average speed" to String.format(Locale.US, "%.0f km/h", ride.distanceKm * MINUTES_PER_HOUR / minutes)
     }
     if (s.topSpeedKmh > 0) rows += "Top speed" to "${s.topSpeedKmh} km/h"
     if (s.runsSec.isNotEmpty()) {

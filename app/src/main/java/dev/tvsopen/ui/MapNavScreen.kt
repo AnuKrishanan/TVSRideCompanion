@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,17 +43,19 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -87,6 +92,8 @@ import dev.tvsopen.nav.maps.LatLon
 import dev.tvsopen.nav.maps.OsmLinks
 import dev.tvsopen.nav.maps.RouteData
 import dev.tvsopen.prefs.RidePrefs
+import dev.tvsopen.ui.theme.tabular
+import kotlin.math.abs
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -98,7 +105,6 @@ import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.ScaleBarOverlay
 import org.osmdroid.views.overlay.gestures.RotationGestureOverlay
-import kotlin.math.abs
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -164,6 +170,49 @@ private fun ExternalDestinationEffect(
         onConsumed()
     }
 }
+
+/** Start and Stop are the main actions on the map, so they are wider than a plain button. */
+private val PrimaryActionPadding = PaddingValues(horizontal = 28.dp)
+
+/** Lifts Start, Stop and the button rail above the scale bar and the remaining/ETA pill, which would cover them. */
+private val PrimaryActionLift = 72.dp
+
+/**
+ * A card floating over the map. Unlike cards on the canvas it has a shadow:
+ * map tiles are any colour, so tone alone cannot separate it.
+ */
+@Composable
+private fun MapCard(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.large,
+    color: Color = MaterialTheme.colorScheme.surfaceBright,
+    content: @Composable () -> Unit,
+) {
+    Surface(modifier, shape = shape, color = color, shadowElevation = 3.dp, content = content)
+}
+
+/** A one-line [MapCard] with fully round ends. */
+@Composable
+private fun MapPill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    MapCard(modifier, shape = CircleShape, content = content)
+}
+
+/** A button on the map's right-hand rail. */
+@Composable
+private fun MapButton(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
+    ElevatedButton(
+        onClick = onClick,
+        colors = ButtonDefaults.elevatedButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceBright,
+        ),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        content = content,
+    )
+}
+
+/** A single-symbol rail label, larger than the worded ones. */
+@Composable
+private fun RailGlyph(symbol: String) = Text(symbol, style = MaterialTheme.typography.titleLarge)
 
 // The screen is one branchy composition (map, search, steps, dialogs);
 // splitting it further churns unrelated UI for a metric.
@@ -631,17 +680,17 @@ fun MapNavScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Surface(tonalElevation = 4.dp) {
+                MapPill {
                     TextButton(onClick = { leave() }) { Text("Close") }
                 }
                 if (!navigating) {
-                    Surface(tonalElevation = 4.dp) {
+                    MapPill {
                         TextButton(onClick = { vm.toggleSearch() }) {
                             Text(if (state.searchOpen) "Hide search" else "Search destination")
                         }
                     }
                 } else {
-                    Surface(tonalElevation = 4.dp) {
+                    MapPill {
                         Text(
                             if (state.stops.isEmpty()) {
                                 "To: ${state.destLabel}"
@@ -656,7 +705,7 @@ fun MapNavScreen(
                     }
                 }
                 Box {
-                    Surface(tonalElevation = 4.dp) {
+                    MapPill {
                         TextButton(onClick = { menuOpen = true }) { Text("Menu") }
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -772,11 +821,12 @@ fun MapNavScreen(
             }
 
             if (!navigating && state.searchOpen) {
-                Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(8.dp)) {
+                MapCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             OutlinedTextField(
                                 value = query,
@@ -872,7 +922,7 @@ fun MapNavScreen(
             // (rerouting / failure), since "Navigating to X" duplicates the
             // destination pill.
             if (state.showStatus) {
-                Surface(tonalElevation = 4.dp) {
+                MapCard {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -912,29 +962,27 @@ fun MapNavScreen(
             // and a freshness line so a frozen GPS is obvious at a peek.
             state.progress?.takeIf { navigating }?.let { p ->
                 val staleSec = vm.staleFixAge() / 1000
-                Surface(
-                    tonalElevation = 4.dp,
+                MapCard(
+                    Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
                         Modifier
                             .height(IntrinsicSize.Min)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             NavShortCodes.uiArrow(p.pictogram),
-                            fontSize = 40.sp,
+                            fontSize = 48.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                         )
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
                                 fmtDistance(p.distanceMeters.toDouble()),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.headlineLarge.tabular(),
                                 maxLines = 1,
                             )
                             Text(
@@ -948,7 +996,7 @@ fun MapNavScreen(
                                 color = if (staleSec > 0) {
                                     MaterialTheme.colorScheme.error
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    MaterialTheme.colorScheme.onPrimaryContainer
                                 },
                             )
                         }
@@ -959,12 +1007,14 @@ fun MapNavScreen(
 
         // Right edge: zoom + recenter rail, thumb-reachable mid-map.
         Column(
-            Modifier.align(Alignment.CenterEnd).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            // Low enough to stay clear of the turn card, which grows from the top.
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = PrimaryActionLift),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.End,
         ) {
-            OutlinedButton(onClick = { mapViewRef?.controller?.zoomIn() }) { Text("+") }
-            OutlinedButton(onClick = { mapViewRef?.controller?.zoomOut() }) { Text("−") }
-            OutlinedButton(
+            MapButton(onClick = { mapViewRef?.controller?.zoomIn() }) { RailGlyph("+") }
+            MapButton(onClick = { mapViewRef?.controller?.zoomOut() }) { RailGlyph("−") }
+            MapButton(
                 onClick = {
                     follow = true
                     // Recenter re-engages auto orientation (heading-up
@@ -976,15 +1026,15 @@ fun MapNavScreen(
                     val map = mapViewRef
                     if (at != null && map != null) centerProgrammatic(map, at)
                 },
-            ) { Text("◎") }
+            ) { RailGlyph("◎") }
             // Compass: shows the live map orientation; tap locks north-up.
-            OutlinedButton(onClick = { northLocked = true }) {
+            MapButton(onClick = { northLocked = true }) {
                 Text("${normalizeOrientationDeg(shownOrientation).toInt()}° N")
             }
             // Orientation mode toggle: always north-up vs follow the
             // heading (heading-up while navigating). A manual two-finger
             // angle reads as "Manual" until this is tapped.
-            OutlinedButton(onClick = {
+            MapButton(onClick = {
                 if (northLocked) {
                     northLocked = false
                     manualOrientation = Float.NaN
@@ -1001,7 +1051,7 @@ fun MapNavScreen(
                 )
             }
             // Map night mode, independent of the app theme (persisted).
-            OutlinedButton(onClick = {
+            MapButton(onClick = {
                 mapDark = !mapDark
                 RidePrefs.load(ctx).mapDarkMode = mapDark
             }) {
@@ -1010,24 +1060,40 @@ fun MapNavScreen(
         }
 
         // Bottom-left: the primary action, one tap, out of the map's way.
-        Box(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
+        Box(
+            Modifier.align(Alignment.BottomStart)
+                .padding(start = 10.dp, bottom = PrimaryActionLift),
+        ) {
             if (!navigating) {
                 Button(
                     enabled = state.myLoc != null && state.destination != null,
                     onClick = { vm.startNavigation() },
-                ) { Text("Start") }
+                    // Material's disabled fill is nearly transparent, which
+                    // vanishes over map tiles.
+                    colors = ButtonDefaults.buttonColors(
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceBright,
+                        disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    contentPadding = PrimaryActionPadding,
+                    elevation = ButtonDefaults.elevatedButtonElevation(),
+                ) { Text("Start", style = MaterialTheme.typography.titleMedium) }
             } else {
-                OutlinedButton(onClick = { vm.stop() }) { Text("Stop") }
+                Button(
+                    onClick = { vm.stop() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                    contentPadding = PrimaryActionPadding,
+                    elevation = ButtonDefaults.elevatedButtonElevation(),
+                ) { Text("Stop", style = MaterialTheme.typography.titleMedium) }
             }
         }
 
         // Bottom-center: remaining / ETA / speed, one compact pill.
         if (navigating) {
             val p = state.progress
-            Surface(
-                tonalElevation = 4.dp,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp),
-            ) {
+            MapPill(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)) {
                 Text(
                     "Remaining ${fmtDistance(p?.remainingMeters ?: 0.0)} · ETA " +
                         "${fmtClockEta(p?.etaMinutes ?: 0)} · ${state.speedKmh.toInt()} km/h",

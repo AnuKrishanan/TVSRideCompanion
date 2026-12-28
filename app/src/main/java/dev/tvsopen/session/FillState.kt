@@ -19,8 +19,12 @@ data class FillState(
  * Returns null for an entry that cannot be right.
  */
 fun FillState.afterFill(odometerKm: Double, litres: Double?): FillState? {
-    if (!odometerKm.isFinite() || odometerKm < 0) return null
-    val last = this.odometerKm ?: return FillState(odometerKm)
-    if (litres == null || !litres.isFinite() || litres <= 0 || odometerKm <= last) return null
-    return FillState(odometerKm, (odometerKm - last) / litres)
+    val last = this.odometerKm
+    val validLitres = litres?.takeIf { it.isFinite() && it > 0 }
+    return when {
+        !odometerKm.isFinite() || odometerKm < 0 -> null
+        last == null -> FillState(odometerKm)
+        validLitres == null || odometerKm <= last -> null
+        else -> FillState(odometerKm, (odometerKm - last) / validLitres)
+    }
 }

@@ -1,16 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Foreground layer: a speedometer arc, a needle and a hub.
+  The launcher mark: a speedometer dial, a needle and a hub. Keep the paths the
+  same as design/icon.svg, which is the master.
 
-  Geometry matters more than it looks. Adaptive icons are 108x108 with only the
-  middle 66x66 guaranteed visible under every mask, so the artwork is kept
-  inside roughly 21..87 on both axes:
+  It is also the monochrome layer for themed icons, where the system keeps only
+  the alpha and supplies the colour. So every part is fully opaque.
 
-    arc    spans x 24..84, topmost point y=38   (radius 30, exact semicircle)
-    needle runs from the hub (54,68) to (70,42)
-    hub    is a filled dot at (54,68), r=5
-
-  Strokes are 9 units with round caps so nothing tapers to a point at 48px.
+  Launchers crop to their own shape, and only the circle of radius 33 around
+  (54,54) is always visible. The dial's round ends reach
+  32.9, so the mark cannot grow any further.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -18,23 +16,22 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Dial arc. sweep=0 puts the sweep above the chord in a y-down space. -->
+    <!-- Dial: 240 degrees, radius 27.5 around the hub, open at the bottom. -->
     <path
-        android:pathData="M24,68 A30,30 0 0 0 84,68"
+        android:pathData="M30.18,70.75 A27.5,27.5 0 1 1 77.82,70.75"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="9"
-        android:strokeLineCap="round"
-        android:strokeAlpha="0.75" />
+        android:strokeWidth="7.5"
+        android:strokeLineCap="round" />
 
     <!-- Needle, angled off-vertical so it reads as "moving" not "idle". -->
     <path
-        android:pathData="M54,68 L70,42"
+        android:pathData="M54,57 L63.46,43.48"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="9"
+        android:strokeWidth="6.5"
         android:strokeLineCap="round" />
 
     <!-- Hub. -->
     <path
-        android:pathData="M54,63 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"
+        android:pathData="M48,57 a6,6 0 1 0 12,0 a6,6 0 1 0 -12,0 z"
         android:fillColor="#FFFFFFFF" />
 </vector>

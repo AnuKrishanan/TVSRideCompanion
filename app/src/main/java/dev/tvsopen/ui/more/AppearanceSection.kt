@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.tvsopen.R
 import dev.tvsopen.ui.SectionLabel
+import dev.tvsopen.ui.components.CardGroup
+import dev.tvsopen.ui.components.CardPadding
 import dev.tvsopen.ui.theme.NtorqEdition
 import dev.tvsopen.ui.theme.NtorqPalette
 import dev.tvsopen.ui.theme.ThemeMode
@@ -56,9 +58,13 @@ internal fun LazyListScope.appearanceSection(
     onRiderNameChange: (String?) -> Unit,
 ) {
     item { SectionLabel(stringResource(R.string.more_section_appearance)) }
-    item { AppearanceCard() }
-    item { NtorqPaletteCard() }
-    item { RiderNameCard(name = riderName, onNameChange = onRiderNameChange) }
+    item {
+        CardGroup {
+            card { AppearanceCard() }
+            card { NtorqPaletteCard() }
+            card { RiderNameEditor(name = riderName, onNameChange = onRiderNameChange) }
+        }
+    }
 }
 
 /**
@@ -72,34 +78,27 @@ internal fun AppearanceCard(modifier: Modifier = Modifier) {
     val current = ThemePrefs.mode
     val rows = ThemeMode.entries.chunked(2)
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Column(
+        modifier.fillMaxWidth().padding(CardPadding),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                "Theme mode",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            rows.forEach { pair ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    pair.forEach { mode ->
-                        ThemeModeTile(
-                            mode = mode,
-                            selected = current == mode,
-                            onClick = { ThemePrefs.set(ctx, mode) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        Text(
+            "Theme mode",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        rows.forEach { pair ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                pair.forEach { mode ->
+                    ThemeModeTile(
+                        mode = mode,
+                        selected = current == mode,
+                        onClick = { ThemePrefs.set(ctx, mode) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
@@ -155,7 +154,8 @@ private fun ThemeMode.icon(): ImageVector = when (this) {
 
 /**
  * Expressive colourway picker covering every TVS Ntorq colour combination
- * (2018–2026) plus the default Classic Blue palette, filterable by edition.
+ * (2018–2026) plus the default Classic Blue and Material You Wallpaper
+ * palettes, filterable by edition.
  */
 @Composable
 internal fun NtorqPaletteCard(modifier: Modifier = Modifier) {
@@ -171,72 +171,69 @@ internal fun NtorqPaletteCard(modifier: Modifier = Modifier) {
         NtorqPalette.entries.filter { it.edition == selectedEdition }
     }
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(Modifier.padding(vertical = 14.dp)) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Ntorq colourway",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        "${current.displayName} · ${current.edition.label}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DualToneDot(
-                    primary = current.primaryColor,
-                    accent = current.accentColor,
-                    selected = false,
-                    modifier = Modifier.size(28.dp),
+    Column(modifier.fillMaxWidth().padding(vertical = CardPadding)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Colourway",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    if (current == NtorqPalette.WALLPAPER) {
+                        "Wallpaper · Material You"
+                    } else {
+                        "${current.displayName} · ${current.edition.label}"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            DualToneDot(
+                primary = current.primaryColor,
+                accent = current.accentColor,
+                selected = false,
+                modifier = Modifier.size(28.dp),
+            )
+        }
 
-            Spacer(Modifier.height(10.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item(key = "ALL") {
-                    FilterChip(
-                        selected = selectedEdition == null,
-                        onClick = { selectedEditionName = null },
-                        label = { Text("All (${NtorqPalette.entries.size})") },
-                    )
-                }
-                items(NtorqEdition.entries, key = { it.name }) { edition ->
-                    FilterChip(
-                        selected = selectedEdition == edition,
-                        onClick = { selectedEditionName = edition.name },
-                        label = { Text(edition.label) },
-                    )
-                }
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            item(key = "ALL") {
+                FilterChip(
+                    selected = selectedEdition == null,
+                    onClick = { selectedEditionName = null },
+                    label = { Text("All (${NtorqPalette.entries.size})") },
+                )
             }
+            items(NtorqEdition.entries, key = { it.name }) { edition ->
+                FilterChip(
+                    selected = selectedEdition == edition,
+                    onClick = { selectedEditionName = edition.name },
+                    label = { Text(edition.label) },
+                )
+            }
+        }
 
-            Spacer(Modifier.height(10.dp))
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(visiblePalettes, key = { it.name }) { palette ->
-                    PaletteSwatchCard(
-                        palette = palette,
-                        selected = current == palette,
-                        onClick = { ThemePrefs.setPalette(ctx, palette) },
-                    )
-                }
+        Spacer(Modifier.height(10.dp))
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(visiblePalettes, key = { it.name }) { palette ->
+                PaletteSwatchCard(
+                    palette = palette,
+                    selected = current == palette,
+                    onClick = { ThemePrefs.setPalette(ctx, palette) },
+                )
             }
         }
     }
