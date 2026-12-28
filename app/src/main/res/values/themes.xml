@@ -5,6 +5,9 @@
          launch with "You need to use a Theme.AppCompat theme". Compose supplies
          the real colours via TVSRideTheme. -->
     <style name="Theme.TVSRide" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">?android:colorBackground</item>
+        <item name="android:windowBackground">@color/window_canvas</item>
+        <!-- Until TVSRideTheme sets them for the chosen light/dark mode. -->
+        <item name="android:statusBarColor">@color/window_canvas</item>
+        <item name="android:navigationBarColor">@color/window_canvas</item>
     </style>
 </resources>

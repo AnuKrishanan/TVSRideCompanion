@@ -48,7 +48,7 @@ abstract class ScreenCaptureBase {
         // wall-clock timestamp. Empty is the only log state that is stable.
         Log.clear()
         composeRule.setContent {
-            TVSRideTheme(mode = ThemePrefs.mode, darkTheme = isSystemInDarkTheme()) {
+            TVSRideTheme(ThemePrefs.mode, isSystemInDarkTheme(), dynamicColor = false) {
                 Scaffold { padding ->
                     Box(Modifier.padding(padding)) { content() }
                 }
