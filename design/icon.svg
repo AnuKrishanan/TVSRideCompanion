@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="18 18 72 72">
+  <title>TVSRide</title>
+  <!--
+    Drawn on Android's 108x108 icon canvas. The viewBox shows the middle 72x72,
+    the part a launcher displays before it crops to its own shape. Only the
+    circle of radius 33 around (54,54) is visible in every shape.
+
+    The rounded corners are for this file only. The app's background layer is a
+    full square, because the launcher rounds it.
+  -->
+  <rect id="background" x="18" y="18" width="72" height="72" rx="12" fill="#0052FF"/>
+  <g id="mark" fill="none" stroke="#FFFFFF" stroke-linecap="round">
+    <path id="dial" d="M30.18,70.75 A27.5,27.5 0 1 1 77.82,70.75" stroke-width="7.5"/>
+    <path id="needle" d="M54,57 L63.46,43.48" stroke-width="6.5"/>
+    <path id="hub" d="M48,57 a6,6 0 1 0 12,0 a6,6 0 1 0 -12,0 z" fill="#FFFFFF" stroke="none"/>
+  </g>
+</svg>

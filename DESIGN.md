@@ -46,6 +46,13 @@ no colour or radius of their own.
 - **Readings:** the figure is the largest thing in its tile and uses
   equal-width digits. A missing reading is `—`, never `0`.
 
+## Launcher icon
+
+A speedometer in white on blue. The master is `design/icon.svg`; Android needs a
+vector drawable, so `ic_launcher_foreground.xml` repeats its paths. Change both
+together. The same mark is the monochrome layer, which Android 13+ tints from
+the wallpaper when the rider turns on themed icons.
+
 ## What the UI must not do
 
 - Use TVS racing red and black as a brand palette, or any TVS or Jupiter logo,
