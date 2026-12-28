@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Background layer only. Flat brand blue (#0052FF, the DESIGN.md primary):
+<!-- Background layer only. Flat brand blue (#0052FF, the DESIGN.md seed colour):
      the system has one accent and no gradients, and the launcher applies its
      own mask, so this is a full-bleed flat fill with nothing to clip. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
