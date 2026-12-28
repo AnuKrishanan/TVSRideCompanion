@@ -24,6 +24,7 @@ data class Ride(
     val startedAt: Long,
     val endedAt: Long?,
     val distanceKm: Double,
+    val stats: RideStats = RideStats(),
 ) {
     val inProgress: Boolean get() = endedAt == null
 
@@ -57,6 +58,10 @@ class RideLog(context: Context) {
     private var retainedBaseKm = 0.0
     private var retainedRideStart: Long? = null
 
+    /** Stats of the open ride, updated every frame, published at most every few seconds. */
+    private var live = RideStats()
+    private var lastPublishAt = 0L
+
     /** Most recent first. */
     val rides: StateFlow<List<Ride>> = _rides.asStateFlow()
 
@@ -75,6 +80,15 @@ class RideLog(context: Context) {
                 startedAt = o.optLong("s"),
                 endedAt = if (o.isNull("e")) null else o.optLong("e"),
                 distanceKm = o.optDouble("d", 0.0),
+                stats = RideStats(
+                    topSpeedKmh = o.optInt("ts", 0),
+                    runsSec = o.optJSONArray("r")?.let { a ->
+                        (0 until a.length()).map { a.optDouble(it) }
+                    } ?: emptyList(),
+                    closedMs = o.optLong("tc", 0),
+                    moderateMs = o.optLong("tm", 0),
+                    hardMs = o.optLong("th", 0),
+                ),
             )
         }
     }.getOrDefault(emptyList())
@@ -86,7 +100,12 @@ class RideLog(context: Context) {
                 JSONObject()
                     .put("s", r.startedAt)
                     .put("e", r.endedAt ?: JSONObject.NULL)
-                    .put("d", r.distanceKm),
+                    .put("d", r.distanceKm)
+                    .put("ts", r.stats.topSpeedKmh)
+                    .put("r", JSONArray(r.stats.runsSec))
+                    .put("tc", r.stats.closedMs)
+                    .put("tm", r.stats.moderateMs)
+                    .put("th", r.stats.hardMs),
             )
         }
         sp.edit().putString(KEY, arr.toString()).apply()
@@ -109,6 +128,8 @@ class RideLog(context: Context) {
                     retainedBaseKm = open.distanceKm
                     retainedRideStart = open.startedAt
                 }
+                // Keep the ride's stats; the run baseline restarts on this link.
+                live = open.stats.copy(lastRunRaw = null, lastAtMs = 0)
                 return
             }
             current = listOf(open.copy(endedAt = now)) + current.drop(1)
@@ -116,6 +137,7 @@ class RideLog(context: Context) {
         }
         retainedBaseKm = 0.0
         retainedRideStart = null
+        live = RideStats()
         persist(listOf(Ride(now, null, 0.0)) + _rides.value)
     }
 
@@ -136,13 +158,37 @@ class RideLog(context: Context) {
         // The UI shows tenths of a kilometre. Publishing a new list on every
         // telemetry frame made the whole More screen recompose once a second.
         if ((effectiveKm * 10).toLong() == (open.distanceKm * 10).toLong()) return
-        _rides.value = listOf(open.copy(distanceKm = effectiveKm)) + current.drop(1)
+        _rides.value = listOf(open.copy(distanceKm = effectiveKm, stats = live)) + current.drop(1)
+    }
+
+    /**
+     * Records one `0x10` sample against the open ride: top speed, 0-60 runs
+     * and throttle time. Publishes at once when top speed or a run changes,
+     * otherwise at most every five seconds.
+     */
+    fun sample(
+        speedKmh: Int?,
+        throttleRaw: Int?,
+        runRaw: Int?,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        val current = _rides.value
+        val open = current.firstOrNull() ?: return
+        if (!open.inProgress) return
+        val next = live.onSample(speedKmh, throttleRaw, runRaw, now)
+        val notable = next.topSpeedKmh != live.topSpeedKmh || next.runsSec.size != live.runsSec.size
+        live = next
+        if (notable || now - lastPublishAt >= PUBLISH_EVERY_MS) {
+            lastPublishAt = now
+            _rides.value = listOf(open.copy(stats = live)) + current.drop(1)
+        }
     }
 
     /** Closes the open ride and folds it into the running totals. */
     fun finish(now: Long = System.currentTimeMillis()) {
         val current = _rides.value
-        val open = current.firstOrNull() ?: return
+        val open = current.firstOrNull()?.let { it.copy(stats = if (it.inProgress) live else it.stats) }
+            ?: return
         if (!open.inProgress) return
         // A BLE flap that produced only a few metres is not a ride; recording
         // it as "0.0 km" polluted the history and the totals.
@@ -167,6 +213,7 @@ class RideLog(context: Context) {
         private const val KEY_DIST = "ride_total_distance"
         private const val MAX_RIDES = 100
         private const val MIN_RIDE_DISTANCE_KM = 0.1
+        private const val PUBLISH_EVERY_MS = 5_000L
 
         /** An open ride older than this belongs to a process that died. */
         private const val STALE_OPEN_RIDE_MS = 6 * 60 * 60 * 1000L

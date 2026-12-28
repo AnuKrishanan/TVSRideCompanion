@@ -1,5 +1,6 @@
 package dev.tvsopen.ui.more
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -50,6 +54,8 @@ internal fun RidesCard(
     // SimpleDateFormat is not cheap and is not thread-safe to share; one
     // remembered instance per card, not one per row on every recomposition.
     val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+    // Tap a ride to open its breakdown; one open at a time.
+    var openRide by rememberSaveable { mutableStateOf<Long?>(null) }
     Card(modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
@@ -84,7 +90,9 @@ internal fun RidesCard(
                         stringResource(R.string.more_ride_minutes, ride.durationMinutes())
                     }
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().clickable {
+                            openRide = if (openRide == ride.startedAt) null else ride.startedAt
+                        },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -99,11 +107,56 @@ internal fun RidesCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (openRide != ride.startedAt && rideBreakdown(ride).isNotEmpty()) {
+                                Text(
+                                    "Tap for breakdown",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                         Text(dist, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (openRide == ride.startedAt) {
+                        rideBreakdown(ride).forEach { (label, value) ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(value, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** One label and value per line for the open ride; empty when nothing was recorded. */
+private fun rideBreakdown(ride: Ride): List<Pair<String, String>> {
+    val s = ride.stats
+    val rows = mutableListOf<Pair<String, String>>()
+    val minutes = ride.durationMinutes()
+    if (!ride.inProgress && minutes > 0 && ride.distanceKm > 0) {
+        rows += "Average speed" to String.format(Locale.US, "%.0f km/h", ride.distanceKm * 60.0 / minutes)
+    }
+    if (s.topSpeedKmh > 0) rows += "Top speed" to "${s.topSpeedKmh} km/h"
+    if (s.runsSec.isNotEmpty()) {
+        val best = s.runsSec.min()
+        rows += "0-60 runs" to "${s.runsSec.size}"
+        s.runsSec.forEachIndexed { i, t ->
+            val mark = if (t == best && s.runsSec.size > 1) "  (best)" else ""
+            rows += "  Run ${i + 1}" to String.format(Locale.US, "%.1f s%s", t, mark)
+        }
+    }
+    s.percent(s.closedMs)?.let { rows += "Throttle closed" to "$it%" }
+    s.percent(s.moderateMs)?.let { rows += "Throttle mid" to "$it%" }
+    s.percent(s.hardMs)?.let { rows += "Throttle hard" to "$it%" }
+    return rows
 }

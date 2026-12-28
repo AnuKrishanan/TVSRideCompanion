@@ -123,16 +123,25 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
         BigStat(
             Modifier.fillMaxWidth(),
             Icons.Filled.Timer,
-            telemetry.timeTo60Sec?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
+            (telemetry.bestRun60Sec ?: telemetry.timeTo60Sec)
+                ?.let { String.format(Locale.US, "%.1f", it) } ?: "—",
             "sec",
             "Best 0–60",
             LocalTilePalette.current.neutral,
         )
 
+        androidx.compose.material3.TextButton(onClick = { Session.resetBest60() }) {
+            Text("Reset app's best 0–60")
+        }
+
         Spacer(Modifier.height(20.dp))
         SectionLabel("Fuel", LabelGap)
         FuelGauge(telemetry.fuelBars)
         AlertNotices()
+
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("Mileage (full tank)", LabelGap)
+        FullTankCard(telemetry.odometerKm)
 
         Spacer(Modifier.height(20.dp))
         SectionLabel("Distance Travelled", LabelGap)
@@ -175,7 +184,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
             DistanceStat(
                 Modifier.weight(1f),
                 Icons.Filled.LocalGasStation,
-                telemetry.distanceToEmptyKm?.toString() ?: "—",
+                telemetry.distanceToEmptyKm?.takeIf { it > 0 }?.toString() ?: "—",
                 "Range (km)",
             )
             DistanceStat(
@@ -204,7 +213,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
             DistanceStat(
                 Modifier.weight(1f),
                 Icons.Filled.Speed,
-                telemetry.avgEconomyKmpl?.let { "$it kmpl" } ?: "—",
+                telemetry.avgEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
                 "Avg economy",
             )
         }
@@ -213,7 +222,7 @@ fun OverviewScreen(modifier: Modifier = Modifier) {
             DistanceStat(
                 Modifier.weight(1f),
                 Icons.Filled.Speed,
-                telemetry.instantEconomyKmpl?.let { "$it kmpl" } ?: "—",
+                telemetry.instantEconomyKmpl?.takeIf { it > 0 }?.let { "$it kmpl" } ?: "—",
                 "Instant economy",
             )
             DistanceStat(

@@ -38,6 +38,8 @@ data class Telemetry(
     val topSpeedKmh: Int? = null,         // SM1 idx 9
     val throttlePercent: Int? = null,     // SM1 idx 10, /2
     val timeTo60Sec: Double? = null,      // SM1 idx 13, /10
+    /** Fastest valid 0-60 run seen, kept by the phone (see reduce). */
+    val bestRun60Sec: Double? = null,
     val tripFMeters: Int? = null,         // SM1 idx 14..16, /10
     val engineRpm: Int? = null,           // SM1 idx 17..18
     val serviceDue: Boolean? = null,      // SM2 idx 4
@@ -79,6 +81,10 @@ data class Telemetry(
 
     companion object {
         const val STALE_AFTER_MS = 10_000L
+
+        /** Run times outside this range are noise or a timed-out attempt (15.0). */
+        const val MIN_RUN_60_SEC = 2.0
+        const val MAX_RUN_60_SEC = 14.9
 
         /** Bars in the Ntorq 125 cluster's fuel gauge. TVS manual, section 1c. */
         const val FUEL_BAR_MAX = 6
@@ -146,6 +152,13 @@ internal fun Telemetry.reduce(
                 ?: cur.throttlePercent,
             timeTo60Sec = scaled(Field.TIME_60KMPH, 10.0)
                 ?: cur.timeTo60Sec,
+            // On the 150 hybrid console byte 13 is the latest 0-60 run
+            // (10.3, 7.5 s seen at ~60 km/h, 15.0 s at low speed = a timed-out
+            // attempt), not a record. Keep the fastest valid one.
+            bestRun60Sec = scaled(Field.TIME_60KMPH, 10.0)
+                ?.takeIf { it >= Telemetry.MIN_RUN_60_SEC && it < Telemetry.MAX_RUN_60_SEC }
+                ?.let { run -> cur.bestRun60Sec?.let { minOf(it, run) } ?: run }
+                ?: cur.bestRun60Sec,
             tripFMeters = scaled(Field.TRIP_F_METER, 10.0)?.toInt() ?: cur.tripFMeters,
             engineRpm = frame.field(Field.ENGINE_RPM)?.toInt() ?: cur.engineRpm,
             lastFrameAt = now,
@@ -173,11 +186,13 @@ internal fun Telemetry.reduce(
             lastFrameAt = now,
         )
 
-        // 0x16 carries these only on the Ntorq 150 TFT, whose cluster sends
-        // no 0x18; every other model has no 0x16 layout, so both stay null.
+        // 0x16 is decoded on two models: the Ntorq 150 TFT reads temperature
+        // and battery from it, the 150 SX reads top speed and best 0-60.
+        // Absent fields keep their previous value.
         0x18, NtorqFrames.TFT_16.dataId -> cur.copy(
             engineTempC = frame.field(Field.ENGINE_TEMPRATURE)?.toInt() ?: cur.engineTempC,
             batteryVoltage = frame.field(Field.BATTERY_VOLTAGE)?.toInt() ?: cur.batteryVoltage,
+            topSpeedKmh = frame.field(Field.TOP_SPEED)?.toInt() ?: cur.topSpeedKmh,
             lastFrameAt = now,
         )
 
@@ -380,7 +395,21 @@ object Session {
             _rides.value = log.rides.value
             _totalRides.value = log.totalRides
             _totalRideDistanceKm.value = log.totalDistanceKm
+            val prefs = context.applicationContext.getSharedPreferences("tvsride", Context.MODE_PRIVATE)
+            best60Prefs = prefs
+            prefs.getString(KEY_BEST_60, null)?.toDoubleOrNull()?.let { saved ->
+                _telemetry.update { it.copy(bestRun60Sec = it.bestRun60Sec ?: saved) }
+            }
         }
+    }
+
+    private var best60Prefs: android.content.SharedPreferences? = null
+    private const val KEY_BEST_60 = "best_run_60"
+
+    /** Forget the phone's best 0-60 (the scooter's own record is untouched). */
+    fun resetBest60() {
+        best60Prefs?.edit()?.remove(KEY_BEST_60)?.apply()
+        _telemetry.update { it.copy(bestRun60Sec = null) }
     }
 
     /** Keep the open ride's distance in step with the odometer. */
@@ -475,6 +504,20 @@ object Session {
         // the last frame of a short ride was never recorded.
         val updated = _telemetry.updateAndGet { it.reduce(frame, fuelLowNibble, now) }
         if (frame.dataId == 0x10) {
+            updated.bestRun60Sec?.let { best60Prefs?.edit()?.putString(KEY_BEST_60, it.toString())?.apply() }
+        }
+        if (frame.dataId == 0x10) {
+            rideLog?.let { log ->
+                val before = log.rides.value
+                log.sample(
+                    updated.speedKmh,
+                    frame.field(Field.THROTTLE_POSITION)?.toInt(),
+                    // A zero run time is dropped from the frame, so default to 0.
+                    frame.field(Field.TIME_60KMPH)?.toInt() ?: 0,
+                    now,
+                )
+                if (log.rides.value !== before) _rides.value = log.rides.value
+            }
             trackRideDistance()
             lowFuel.next(updated.fuelBars, Telemetry.FUEL_BAR_MAX)?.let {
                 _lowFuelAlert.value = it
