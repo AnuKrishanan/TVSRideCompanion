@@ -27,7 +27,7 @@ The release adds every commit since the previous release on its own.
 
 ## v4.5.0 — 2026-12-28 (versionCode 67)
 
-Take colours from the wallpaper (Material You), plus 20 more changes.
+Material You redesign with Ntorq colourways and Deep Black, Ntorq 150 SX records, and the #41 pairing fix.
 
 - New: **ui:** Take colours from the wallpaper (Material You)
 - New: **ui:** Add shared Material components
@@ -35,7 +35,9 @@ Take colours from the wallpaper (Material You), plus 20 more changes.
 - New: **ui:** Restyle Scan, Log, Intro and the map controls
 - New: **ui:** Use the Figtree font
 - New: **ui:** Redraw the launcher icon and make it themeable
-- New: **theme:** M3 Expressive Ntorq colourways and Deep Black; fix(ble): defer MTU request until after discovery (#41)
+- New: **theme:** M3 Expressive modes (Auto/Light/Dark/Deep Black) with 34 Ntorq colourways plus an opt-in Wallpaper palette
+- New: **records:** Ntorq 150 SX top speed, 0-60 runs, ride breakdown and full-tank mileage
+- Fixed: **ble:** Defer MTU request until after service discovery (#41 pairing)
 - Fixed: **ble:** Refresh GATT cache and log services on incomplete discovery (#41)
 - Fixed: **ui:** Adjust colours and map buttons after a check on a phone
 - Fixed: **ui:** Keep the map buttons clear of the turn card
